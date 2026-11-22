@@ -30,3 +30,10 @@ Thumbs.db
 /backend/src/tests/SECURITY_AUDIT.md
 /minh-chung-bao-cao/
 /backend/src/scripts/
+
+# Reports and local evidence
+*.docx
+*.docx.bak
+evidence/
+tools/
+

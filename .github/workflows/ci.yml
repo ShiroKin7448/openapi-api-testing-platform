@@ -1,0 +1,83 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    name: Build & Test Automation
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: root
+          POSTGRES_PASSWORD: rootpassword
+          POSTGRES_DB: autotest_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        working-directory: backend
+        run: npx prisma generate
+        env:
+          DATABASE_URL: "postgresql://root:rootpassword@localhost:5432/autotest_db?schema=public"
+
+      - name: Sync Database Schema
+        working-directory: backend
+        run: npx prisma db push
+        env:
+          DATABASE_URL: "postgresql://root:rootpassword@localhost:5432/autotest_db?schema=public"
+
+      - name: Build Backend (TypeScript)
+        working-directory: backend
+        run: npm run build
+
+      - name: Build Frontend (Vite)
+        working-directory: frontend
+        run: npm run build
+
+      - name: Run Backend Unit & Integration Tests (221 tests)
+        working-directory: backend
+        run: npm test
+        env:
+          DATABASE_URL: "postgresql://root:rootpassword@localhost:5432/autotest_db?schema=public"
+          REDIS_URL: "redis://localhost:6379/0"
+          JWT_SECRET: "4f8a9c2d1e3b5f7a6d8c0e2b4f1a3c5d7e9f1a2b3c4d5e6f7a8b9c0d1e2f3a4b"
+          ENCRYPTION_KEY: "V/B7w5Y4uE9qL3+pM0xK1jD6fR8zS2gC5vN4bA1cE8w="
+
+      - name: Run Benchmark Suite
+        working-directory: backend
+        run: npm run benchmark
