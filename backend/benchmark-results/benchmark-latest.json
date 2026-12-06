@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-22T15:43:10.345Z",
+  "generatedAt": "2026-12-06T15:35:47.997Z",
   "node": "v24.21.0",
   "spec": {
     "file": "petstore-3.0.yaml",
@@ -9,11 +9,11 @@
   },
   "generation": {
     "runs": 10,
-    "minMs": 16.5106,
-    "medianMs": 22.8591,
-    "p95Ms": 33.065,
-    "maxMs": 33.065,
-    "roundedMedianMs": 22.86,
+    "minMs": 31.2548,
+    "medianMs": 51.3343,
+    "p95Ms": 86.8527,
+    "maxMs": 86.8527,
+    "roundedMedianMs": 51.33,
     "note": "parse + dereference + normalize + DAG + Kahn + generate all cases; database writes stubbed in memory (real inserts add I/O latency)."
   },
   "cases": {

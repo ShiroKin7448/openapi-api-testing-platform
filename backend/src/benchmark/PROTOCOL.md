@@ -30,7 +30,7 @@ Khi chưa có số đo thật, **không** đưa các con số "4–6 giờ" hay 
 1. Chọn 2–3 người có biết Postman, đưa cùng file `petstore-3.0.yaml`.
 2. Yêu cầu: tạo collection kiểm thử cho 13 endpoint gồm ca hợp lệ, ca thiếu trường bắt buộc, ca sai kiểu, ca vượt biên, và assertion kiểm tra schema phản hồi.
 3. Bấm giờ từ lúc bắt đầu đến khi collection chạy được trên server giả sạch; ghi số ca và số assertion.
-4. Chạy collection của họ trên 11 server giả có lỗi (cùng bộ lỗi `FAULTS` trong `run-benchmark.ts`) để có tỷ lệ phát hiện thực tế của Postman.
+4. Khởi chạy server giả từ `backend/` (`npm run benchmark:mock` cho server sạch cổng `http://127.0.0.1:8090`, và truyền `npm run benchmark:mock -- --fault=F1`..`F11` hoặc header `x-mock-fault: F1..F11`) rồi chạy collection của người dùng trên toàn bộ 11 lỗi `FAULTS` để đo tỷ lệ phát hiện thực tế của Postman.
 5. Báo trung bình và độ lệch, kèm số năm kinh nghiệm của từng người.
 
 ## Hạn chế cần nêu trong luận văn
