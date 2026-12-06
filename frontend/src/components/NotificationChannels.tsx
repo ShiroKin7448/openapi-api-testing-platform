@@ -5,7 +5,8 @@ import { BellRing, Plus, Send } from 'lucide-react';
 import { notificationsApi, type ChannelType, type NotificationEvent } from '../api/notifications.api';
 import { queryKeys } from '../api/queryClient';
 import { apiErrorMessage } from '../api/errors';
-import { Callout, Card, ConfirmDialog, ErrorBlock, LoadingBlock, formatDateTime } from './ui';
+import { Callout, Card, ConfirmDialog, ErrorBlock, LoadingBlock } from './ui';
+import { formatDateTime } from './uiUtils';
 
 const TYPE_LABEL: Record<ChannelType, string> = { DISCORD: 'Discord', SLACK: 'Slack', TELEGRAM: 'Telegram' };
 const EVENT_LABEL: Record<NotificationEvent, string> = {

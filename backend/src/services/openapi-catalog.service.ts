@@ -123,7 +123,7 @@ export class OpenApiCatalogService {
 
   private async parseSource(source: OpenApiSource): Promise<ImportedOpenApi> {
     let format = source.format;
-    let rawContent = source.content;
+    const rawContent = source.content;
     if (source.fileName) {
       const extension = source.fileName.toLowerCase().split('.').pop();
       format = extension === 'json' ? 'json' : 'yaml';

@@ -7,7 +7,8 @@ import { environmentsApi } from '../api/environments.api';
 import { queryKeys } from '../api/queryClient';
 import { apiErrorMessage } from '../api/errors';
 import { useCurrentRole } from '../hooks/useCurrentRole';
-import { Callout, Card, ConfirmDialog, EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeader, RunStatusBadge, formatDateTime, formatRelative } from '../components/ui';
+import { Callout, Card, ConfirmDialog, EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeader, RunStatusBadge } from '../components/ui';
+import { formatDateTime, formatRelative } from '../components/uiUtils';
 
 const INTERVALS: Array<{ id: ScheduleInterval; label: string; hint: string }> = [
   { id: 'DAILY', label: 'Hằng ngày', hint: 'Chạy mỗi ngày vào một giờ cố định' },

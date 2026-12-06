@@ -1,7 +1,7 @@
 import prisma from '../utils/prisma';
 import { WorkspaceRole as PrismaWorkspaceRole, MemberStatus as PrismaMemberStatus } from '@prisma/client';
 import { AppError } from '../utils/AppError';
-import { Workspace, WorkspaceMember, WorkspaceRole, MemberStatus } from '@shared/types';
+import { Workspace, WorkspaceMember, WorkspaceRole } from '@shared/types';
 import { auditLogService } from './audit-log.service';
 
 // ─── Role ordering for privilege escalation guard ────────────────────────────

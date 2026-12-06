@@ -27,18 +27,20 @@ app.listen(PORT, () => {
     console.warn('[Embedded Worker] BullMQ worker not started (will use in-process fallback):', msg);
   }
 
-  // Automatically start sample fixture API on port 8080 so testing environments work out-of-the-box
-  try {
-    const sampleServer = http.createServer(createSampleApi());
-    sampleServer.listen(SAMPLE_PORT, '127.0.0.1', () => {
-      console.log(JSON.stringify({ event: 'sample.api.started', port: SAMPLE_PORT }));
-    });
-    sampleServer.on('error', (err: any) => {
-      if (err.code !== 'EADDRINUSE') {
-        console.warn('[Sample API] Failed to start:', err.message);
-      }
-    });
-  } catch (err: unknown) {
-    console.warn('[Sample API] Unable to start sample fixture API:', err);
+  // Automatically start sample fixture API on port 8080 unless disabled for strict production
+  if (process.env.ENABLE_SAMPLE_API !== 'false') {
+    try {
+      const sampleServer = http.createServer(createSampleApi());
+      sampleServer.listen(SAMPLE_PORT, '127.0.0.1', () => {
+        console.log(JSON.stringify({ event: 'sample.api.started', port: SAMPLE_PORT }));
+      });
+      sampleServer.on('error', (err: NodeJS.ErrnoException) => {
+        if (err.code !== 'EADDRINUSE') {
+          console.warn('[Sample API] Failed to start:', err.message);
+        }
+      });
+    } catch (err: unknown) {
+      console.warn('[Sample API] Unable to start sample fixture API:', err);
+    }
   }
 });

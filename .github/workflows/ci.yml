@@ -5,12 +5,104 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
-  build-and-test:
-    name: Build & Test Automation
+  lint-and-build:
+    name: 1. Lint, Typecheck & Build
     runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
 
+      - name: Setup Node.js 20.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        working-directory: backend
+        run: npx prisma generate
+        env:
+          DATABASE_URL: "postgresql://root:rootpassword@localhost:5432/autotest_db?schema=public"
+
+      - name: Lint Backend & Shared
+        run: npm run lint --workspace backend
+
+      - name: Lint Frontend
+        run: npm run lint --workspace frontend
+
+      - name: Build Backend (TypeScript)
+        run: npm run build --workspace backend
+
+      - name: Build Frontend (Vite)
+        run: npm run build --workspace frontend
+
+      - name: Validate Docker Compose Configuration
+        run: |
+          JWT_SECRET="$(openssl rand -hex 32)" \
+          ENCRYPTION_KEY="$(openssl rand -base64 32)" \
+          docker compose --profile app config --quiet
+
+  security-scan:
+    name: 2. Secret Scan (Gitleaks) & Dependency Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code (Full History)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Gitleaks
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo mv /tmp/gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Run Gitleaks Secret Scan
+        run: gitleaks detect --source . --config .gitleaks.toml --redact -v
+
+      - name: Run npm Dependency Audit
+        run: |
+          npm audit --omit=dev --json > npm-audit-report.json || true
+          cat npm-audit-report.json | head -n 60
+
+      - name: Upload Security Audit Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-audit-report
+          path: npm-audit-report.json
+
+  frontend-tests:
+    name: 3. Frontend UI & Store Tests (Vitest)
+    needs: [lint-and-build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run Frontend Unit & Component Tests
+        run: npm test --workspace frontend
+
+  backend-tests:
+    name: 4. Backend Unit/API Tests, Coverage & Benchmark
+    needs: [lint-and-build]
+    runs-on: ubuntu-latest
     services:
       postgres:
         image: postgres:15-alpine
@@ -49,35 +141,151 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      - name: Generate Prisma Client
+      - name: Generate Prisma Client & Sync Schema
         working-directory: backend
-        run: npx prisma generate
+        run: |
+          npx prisma generate
+          npx prisma db push
         env:
           DATABASE_URL: "postgresql://root:rootpassword@localhost:5432/autotest_db?schema=public"
 
-      - name: Sync Database Schema
+      - name: Run Backend Tests with Coverage
         working-directory: backend
-        run: npx prisma db push
-        env:
-          DATABASE_URL: "postgresql://root:rootpassword@localhost:5432/autotest_db?schema=public"
-
-      - name: Build Backend (TypeScript)
-        working-directory: backend
-        run: npm run build
-
-      - name: Build Frontend (Vite)
-        working-directory: frontend
-        run: npm run build
-
-      - name: Run Backend Unit & Integration Tests (221 tests)
-        working-directory: backend
-        run: npm test
+        run: |
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export ENCRYPTION_KEY="$(openssl rand -base64 32)"
+          npm test -- --coverage
         env:
           DATABASE_URL: "postgresql://root:rootpassword@localhost:5432/autotest_db?schema=public"
           REDIS_URL: "redis://localhost:6379/0"
-          JWT_SECRET: "4f8a9c2d1e3b5f7a6d8c0e2b4f1a3c5d7e9f1a2b3c4d5e6f7a8b9c0d1e2f3a4b"
-          ENCRYPTION_KEY: "V/B7w5Y4uE9qL3+pM0xK1jD6fR8zS2gC5vN4bA1cE8w="
 
       - name: Run Benchmark Suite
         working-directory: backend
         run: npm run benchmark
+
+      - name: Upload Coverage & Benchmark Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage-and-benchmark
+          path: |
+            backend/coverage/
+            backend/benchmark-results/
+
+  system-e2e:
+    name: 5. Full-System E2E (PostgreSQL + Redis + BullMQ)
+    needs: [lint-and-build]
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: root
+          POSTGRES_PASSWORD: rootpassword
+          POSTGRES_DB: autotest_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Push Prisma Schema to Isolated E2E DB
+        working-directory: backend
+        run: |
+          npx prisma generate
+          npx prisma db push
+        env:
+          DATABASE_URL: "postgresql://root:rootpassword@localhost:5432/autotest_e2e?schema=public"
+
+      - name: Run Full-System E2E Suite
+        working-directory: backend
+        run: |
+          export RUN_SYSTEM_E2E=1
+          npm run test:e2e -- --forceExit
+        env:
+          E2E_DATABASE_URL: "postgresql://root:rootpassword@localhost:5432/autotest_e2e?schema=public"
+          E2E_REDIS_URL: "redis://localhost:6379/15"
+
+  docker-build:
+    name: 6. Docker Image Build Verification
+    needs: [security-scan, frontend-tests, backend-tests, system-e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Backend Docker Image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          push: false
+          load: false
+          tags: autotest-backend:ci
+
+      - name: Build Frontend Docker Image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: frontend/Dockerfile
+          push: false
+          load: false
+          tags: autotest-frontend:ci
+
+  deploy-staging:
+    name: 7. Deploy Staging & Verify Health
+    needs: [docker-build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.STAGING_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Deploy over SSH & Verify Health
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          HOST: ${{ secrets.STAGING_HOST }}
+          USER: ${{ secrets.STAGING_USER }}
+          APP_DIR: ${{ vars.STAGING_APP_DIR }}
+          HEALTH_URL: ${{ vars.STAGING_HEALTH_URL }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key "${USER}@${HOST}" "cd '$APP_DIR' && git pull --ff-only origin main && docker compose --profile app up -d --build"
+          for i in $(seq 1 15); do
+            if curl -fsS "$HEALTH_URL" >/dev/null; then
+              echo "Staging health check passed!"
+              exit 0
+            fi
+            sleep 4
+          done
+          echo "Staging health check failed!" >&2
+          exit 1

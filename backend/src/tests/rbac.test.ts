@@ -53,13 +53,11 @@ interface MockProject {
 
 const WS = '11111111-0000-4000-8000-000000000001';
 const WS2 = '11111111-0000-4000-8000-000000000002';
-const WS_OTHER = '11111111-0000-4000-8000-000000000099';
 const PROJECT = 'aaaaaaaa-0000-4000-8000-000000000001';
 const PROJECT_OTHER = 'aaaaaaaa-0000-4000-8000-000000000099';
 const OWNER_MEMBER = 'bbbbbbbb-0000-4000-8000-000000000001';
 const ADMIN_MEMBER = 'bbbbbbbb-0000-4000-8000-000000000002';
 const TESTER_MEMBER = 'bbbbbbbb-0000-4000-8000-000000000003';
-const DEVELOPER_MEMBER = 'bbbbbbbb-0000-4000-8000-000000000004';
 const VIEWER_MEMBER = 'bbbbbbbb-0000-4000-8000-000000000005';
 const SOLE_OWNER_MEMBER = 'bbbbbbbb-0000-4000-8000-000000000006';
 
@@ -70,7 +68,6 @@ const U_TESTER = 'cccccccc-0000-4000-8000-000000000003';
 const U_DEVELOPER = 'cccccccc-0000-4000-8000-000000000004';
 const U_VIEWER = 'cccccccc-0000-4000-8000-000000000005';
 const U_OUTSIDER = 'cccccccc-0000-4000-8000-000000000099';
-const U_NEW_TARGET = 'cccccccc-0000-4000-8000-000000000010';
 
 
 jest.mock('../utils/prisma', () => {
@@ -142,10 +139,7 @@ jest.mock('../utils/prisma', () => {
     user: Record<string, jest.Mock>;
   }
 
-  // Declared ahead to allow forward reference in $transaction
-  let db: MockDb;
-
-  db = {
+  const db: MockDb = {
     $transaction: jest.fn(async (cb: (tx: MockDb) => Promise<unknown>) => cb(db)),
     workspace: {
       create: jest.fn(async (args: { data: { name: string } }) => ({ id: WS_ID, name: args.data.name, createdAt: now, updatedAt: now })),

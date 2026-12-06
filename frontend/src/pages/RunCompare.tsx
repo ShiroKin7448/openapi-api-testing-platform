@@ -6,7 +6,8 @@ import { testrunsApi, type TestRunDto } from '../api/testruns.api';
 import { reportsApi, type CaseChange, type CaseDiffDto } from '../api/reports.api';
 import { queryKeys } from '../api/queryClient';
 import { apiErrorMessage } from '../api/errors';
-import { Card, EmptyState, ErrorBlock, LoadingBlock, MethodBadge, PageHeader, StatCard, StatusBadge, Tabs, TRIGGER_LABEL, formatDateTime } from '../components/ui';
+import { Card, EmptyState, ErrorBlock, LoadingBlock, MethodBadge, PageHeader, StatCard, StatusBadge, Tabs } from '../components/ui';
+import { TRIGGER_LABEL, formatDateTime } from '../components/uiUtils';
 
 const CHANGE_META: Record<CaseChange, { label: string; className: string; icon: JSX.Element }> = {
   NEW_FAILURE: { label: 'Lỗi mới (Pass → Fail)', className: 'badge-danger', icon: <XCircle className="h-3.5 w-3.5" /> },

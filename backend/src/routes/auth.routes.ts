@@ -3,7 +3,7 @@ import { register, login, getMe, requestPasswordReset, requestEmailVerification,
 import { requireAuth } from '../middlewares/requireAuth';
 import { validateRequest } from '../middlewares/validateRequest';
 import { loginLimiter, otpRequestLimiter, otpVerifyLimiter, registerLimiter } from '../middlewares/rateLimit';
-import { emailVerificationBody, emailVerificationRequestBody, loginBody, noQueryParams, passwordResetBody, passwordResetCodeBody, passwordResetCompletionBody, passwordResetRequestBody, registerBody } from '../validation/api.schemas';
+import { emailVerificationBody, emailVerificationRequestBody, loginBody, noQueryParams, passwordResetCodeBody, passwordResetCompletionBody, passwordResetRequestBody, registerBody } from '../validation/api.schemas';
 
 const router = Router();
 

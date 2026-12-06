@@ -673,7 +673,7 @@ export default function TestRunExecution() {
                   </span>
                   <select
                     value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value as any)}
+                    onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'PASSED' | 'FAILED' | 'PENDING')}
                     className="py-1.5 px-2.5 text-xs rounded-lg bg-white dark:bg-dark-950 border border-slate-200 dark:border-white/[0.1] outline-none"
                   >
                     <option value="ALL">Tất cả trạng thái</option>

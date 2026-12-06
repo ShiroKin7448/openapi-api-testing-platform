@@ -20,7 +20,7 @@ export interface DatasetDetailDto extends DatasetSummaryDto { rows: DatasetRow[]
 
 /** RFC 4180-style CSV parser (quotes, escaped quotes, CRLF, embedded newlines). */
 export function parseCsv(text: string): string[][] {
-  const input = text.replace(/^﻿/, '');
+  const input = text.replace(/^\uFEFF/, '');
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
@@ -113,7 +113,7 @@ export function parseDatasetContent(format: 'csv' | 'json', content: string): Pa
   }
 
   let parsed: unknown;
-  try { parsed = JSON.parse(content.replace(/^﻿/, '')); }
+  try { parsed = JSON.parse(content.replace(/^\uFEFF/, '')); }
   catch { throw new AppError('File JSON không hợp lệ', 400, true, 'INVALID_JSON'); }
   const list = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === 'object' && Array.isArray((parsed as { data?: unknown }).data) ? (parsed as { data: unknown[] }).data : null);
   if (!list) throw new AppError('File JSON phải là một mảng đối tượng, ví dụ [{"email":"a@x.com"}]', 400, true, 'INVALID_JSON');

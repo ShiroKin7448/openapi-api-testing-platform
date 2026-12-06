@@ -1,13 +1,19 @@
 import express, { Request, Response } from 'express';
 import http, { Server } from 'http';
 
-export interface SampleUser { id: string; email: string; displayName: string; }
+export interface SampleUser {
+  id: string;
+  userId?: string;
+  email: string;
+  displayName?: string;
+  [key: string]: unknown;
+}
 
 export function createSampleApi(): express.Express {
   const app = express();
   const users = new Map<string, SampleUser>();
-  const defaultUser = { userId: '550e8400-e29b-41d4-a716-000000000001', id: '550e8400-e29b-41d4-a716-000000000001', username: 'john_doe', email: 'john@example.com', age: 25, isActive: true };
-  users.set(defaultUser.id, defaultUser as any);
+  const defaultUser: SampleUser = { userId: '550e8400-e29b-41d4-a716-000000000001', id: '550e8400-e29b-41d4-a716-000000000001', username: 'john_doe', email: 'john@example.com', age: 25, isActive: true };
+  users.set(defaultUser.id, defaultUser);
   const executionStats = { active: 0, maxConcurrent: 0 };
   let nextId = 2;
   app.use(express.json());
@@ -75,7 +81,7 @@ export function createSampleApi(): express.Express {
       age: body.age ?? 25,
       isActive: body.isActive ?? true,
     };
-    users.set(id, user as any);
+    users.set(id, user);
     res.status(201).json(user);
   });
 
@@ -108,7 +114,7 @@ export function createSampleApi(): express.Express {
       return res.status(400).json({ error: 'Valid userId is required' });
     }
     const updated = { userId: req.params.id, id: req.params.id, email: body.email, websiteUrl: body.websiteUrl };
-    users.set(req.params.id, updated as any);
+    users.set(req.params.id, updated);
     res.status(200).json(updated);
   });
 
