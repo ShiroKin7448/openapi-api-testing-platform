@@ -34,7 +34,7 @@ The suite will clear tables in `autotest_e2e` and the queue in Redis DB 15. Do n
 
 ## Manual UI path
 
-For a UI demo, configure the API/worker environment, apply migrations, start `npm run dev` and `npm run dev:worker` in `backend/`, then `npm run dev` in `frontend/`. Register in the UI, create a workspace/project, import the included system OpenAPI YAML, generate test cases, set an environment `BASE_URL`, and run a test. The sample API entrypoint is started separately with `npm run dev:sample-api`. Its loopback URL is only accepted by the worker in the isolated `NODE_ENV=test` E2E configuration; production SSRF protections reject local/private targets.
+For a UI demo, configure the API/worker environment, apply migrations, start `npm run dev` and `npm run dev:worker` in `backend/`, then `npm run dev` in `frontend/`. Register in the UI (or use an existing verified user), create a workspace/project, import the included system OpenAPI YAML, generate test cases, set an environment `BASE_URL` (e.g., `http://127.0.0.1:8080`), and run a test. By default `backend` also starts the sample fixture API automatically on `127.0.0.1:8080` (`ENABLE_SAMPLE_API=true`) and allows loopback targets (`ALLOW_LOOPBACK_TARGETS=true`) so demos work out-of-the-box; the fixture can also be started standalone via `npm run dev:sample-api`. Non-loopback private/cloud-metadata IP ranges remain blocked by SSRF guards, and setting `ALLOW_LOOPBACK_TARGETS=false` disables loopback targets in hardened deployments.
 
 ## Expected result
 
