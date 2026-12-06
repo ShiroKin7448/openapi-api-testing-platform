@@ -33,7 +33,7 @@ app.listen(PORT, () => {
     sampleServer.listen(SAMPLE_PORT, '127.0.0.1', () => {
       console.log(JSON.stringify({ event: 'sample.api.started', port: SAMPLE_PORT }));
     });
-    sampleServer.on('error', (err: any) => {
+    sampleServer.on('error', (err: NodeJS.ErrnoException) => {
       if (err.code !== 'EADDRINUSE') {
         console.warn('[Sample API] Failed to start:', err.message);
       }

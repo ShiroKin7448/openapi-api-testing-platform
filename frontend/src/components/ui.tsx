@@ -156,8 +156,6 @@ export function RunStatusBadge({ status }: { status: string | null | undefined }
   return <span className={entry.className}>{status === 'RUNNING' && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />}{entry.label}</span>;
 }
 
-export const TRIGGER_LABEL: Record<string, string> = { MANUAL: 'Thủ công', SCHEDULED: 'Theo lịch', CI: 'CI/CD' };
-
 /* ------------------------------------------------------------------ */
 /* Interaction helpers                                                 */
 /* ------------------------------------------------------------------ */
@@ -266,36 +264,4 @@ export function MenuItem({ icon, label, hint, onClick, disabled }: { icon?: Reac
       <span className="min-w-0"><span className="block font-medium text-slate-800 dark:text-slate-100">{label}</span>{hint && <span className="block text-xs text-slate-500">{hint}</span>}</span>
     </button>
   );
-}
-
-/* ------------------------------------------------------------------ */
-/* Formatting                                                          */
-/* ------------------------------------------------------------------ */
-
-export function formatDateTime(value: string | Date | null | undefined): string {
-  if (!value) return '—';
-  const date = typeof value === 'string' ? new Date(value) : value;
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
-}
-
-export function formatRelative(value: string | Date | null | undefined): string {
-  if (!value) return '—';
-  const date = typeof value === 'string' ? new Date(value) : value;
-  const diff = date.getTime() - Date.now();
-  const abs = Math.abs(diff);
-  const rtf = new Intl.RelativeTimeFormat('vi', { numeric: 'auto' });
-  if (abs < 60_000) return diff >= 0 ? 'trong giây lát' : 'vừa xong';
-  if (abs < 3_600_000) return rtf.format(Math.round(diff / 60_000), 'minute');
-  if (abs < 86_400_000) return rtf.format(Math.round(diff / 3_600_000), 'hour');
-  if (abs < 30 * 86_400_000) return rtf.format(Math.round(diff / 86_400_000), 'day');
-  return formatDateTime(date);
-}
-
-export function formatDuration(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined || Number.isNaN(ms)) return '—';
-  if (ms < 1000) return `${Math.round(ms)} ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} giây`;
-  const minutes = Math.floor(ms / 60_000);
-  return `${minutes} phút ${Math.round((ms % 60_000) / 1000)} giây`;
 }

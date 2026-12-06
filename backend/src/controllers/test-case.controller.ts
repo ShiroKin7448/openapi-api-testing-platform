@@ -22,17 +22,6 @@ async function authorizeProjectRead(userId: string, projectId: string): Promise<
   await workspaceService.requireRole(userId, project.workspaceId, ALL_MEMBER_ROLES);
 }
 
-/** Write access: OWNER, ADMIN, TESTER can create/edit/delete test cases */
-async function authorizeProjectWrite(userId: string, projectId: string): Promise<void> {
-  const project = await prisma.project.findUnique({ where: { id: projectId }, select: { workspaceId: true } });
-  if (!project) throw new AppError('Project not found', 404, true, 'PROJECT_NOT_FOUND');
-  await workspaceService.requireRole(userId, project.workspaceId, [
-    WorkspaceRole.OWNER,
-    WorkspaceRole.ADMIN,
-    WorkspaceRole.TESTER,
-  ]);
-}
-
 async function endpointAccess(userId: string, endpointId: string, write = false) {
   const endpoint = await prisma.endpoint.findUnique({
     where: { id: endpointId },

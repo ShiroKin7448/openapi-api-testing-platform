@@ -7,7 +7,8 @@ import { environmentsApi } from '../api/environments.api';
 import { queryKeys } from '../api/queryClient';
 import { apiErrorMessage } from '../api/errors';
 import ExportMenu from '../components/ExportMenu';
-import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, RunStatusBadge, TRIGGER_LABEL, formatDateTime, formatDuration, formatRelative } from '../components/ui';
+import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, RunStatusBadge } from '../components/ui';
+import { TRIGGER_LABEL, formatDateTime, formatDuration, formatRelative } from '../components/uiUtils';
 
 type StatusFilter = 'ALL' | 'COMPLETED' | 'FAILED' | 'RUNNING' | 'CANCELLED';
 

@@ -7,7 +7,7 @@ import { ExecutionPlannerService } from '../services/execution-planner.service';
 import { QueueAdapterService } from '../services/queue-adapter.service';
 import { AppError } from '../utils/AppError';
 import prisma from '../utils/prisma';
-import { NormalizedOpenAPIDocument, TestCase, WorkspaceRole, TestRunProgress } from '@shared/types';
+import { ExecutionPlan, TestCase, WorkspaceRole, TestRunProgress } from '@shared/types';
 import { queueEventsService } from '../services/queue-events.service';
 import { WorkerService } from '../services/worker.service';
 import { TestCaseService } from '../services/test-case.service';
@@ -19,22 +19,41 @@ interface RunCase {
   requestBody: unknown; queryParams: unknown; pathParams: unknown; headers: unknown; expectedResponse: unknown;
   type: string; enabled: boolean;
 }
+interface SpecEndpointRow { id: string; path: string; method: string; operationId: string | null }
+interface SpecRow { id?: string; normalizedContent: unknown; endpoints: SpecEndpointRow[] }
 interface RunRecord {
   id: string; projectId: string; environmentId: string; status: string; startTime: Date | null; endTime: Date | null;
   createdAt: Date; updatedAt: Date; totalTests: number; currentLevel: number; executionPlan: unknown; failureReason: string | null;
 }
 interface RunDatabase {
   project: { findUnique(args: unknown): Promise<{ workspaceId: string } | null> };
-  environment: { findFirst(args: unknown): Promise<{ id: string } | null> };
-  openAPISpec: { findMany(args: unknown): Promise<Array<{ normalizedContent: unknown; endpoints: Array<{ id: string; path: string; method: string; operationId: string | null }> }>> };
-  testCase: { findMany(args: unknown): Promise<RunCase[]> };
+  environment: {
+    findFirst(args: unknown): Promise<{ id: string } | null>;
+    create?(args: unknown): Promise<{ id: string }>;
+  };
+  openAPISpec: {
+    findMany(args: unknown): Promise<SpecRow[]>;
+    findFirst?(args: unknown): Promise<SpecRow | null>;
+  };
+  endpoint?: {
+    findMany(args: unknown): Promise<SpecEndpointRow[]>;
+  };
+  testCase: {
+    findMany(args: unknown): Promise<RunCase[]>;
+    create?(args: unknown): Promise<RunCase>;
+    groupBy?(args: unknown): Promise<Array<{ endpointId: string; _count: { _all: number } }>>;
+  };
   testRun: {
     create(args: unknown): Promise<RunRecord>;
     update(args: unknown): Promise<RunRecord>;
+    updateMany?(args: unknown): Promise<{ count: number }>;
     findUnique(args: unknown): Promise<(RunRecord & { project: { workspaceId: string }; _count?: { testResults: number }; testResults?: Array<{ status: string }> }) | null>;
     findMany(args: unknown): Promise<RunRecord[]>;
   };
-  testResult: { findMany(args: unknown): Promise<Array<Record<string, unknown>>> };
+  testResult: {
+    findMany(args: unknown): Promise<Array<Record<string, unknown>>>;
+    findFirst?(args: unknown): Promise<Record<string, unknown> | null>;
+  };
 }
 const db = prisma as unknown as RunDatabase;
 const workspaceService = new WorkspaceService();
@@ -99,8 +118,8 @@ export const executeRun = async (
       }
     } else {
       let environment = await db.environment.findFirst({ where: { projectId }, select: { id: true } });
-      if (!environment && (prisma as any).environment?.create) {
-        const createdEnv = await (prisma as any).environment.create({
+      if (!environment && typeof db.environment.create === 'function') {
+        const createdEnv = await db.environment.create({
           data: {
             name: 'Môi trường mặc định (Localhost:3000)',
             projectId,
@@ -115,19 +134,19 @@ export const executeRun = async (
     }
 
     // Auto-unstick previous stuck runs so project is never blocked
-    await (prisma as any).testRun.updateMany({
+    await db.testRun.updateMany?.({
       where: { projectId, status: 'RUNNING' },
       data: { status: 'CANCELLED', endTime: new Date(), failureReason: 'Bị thay thế bởi lượt chạy mới' }
     });
 
     // Target the latest active OpenAPI spec for this project
-    const latestSpec = typeof (prisma as any).openAPISpec?.findFirst === 'function'
-      ? await (prisma as any).openAPISpec.findFirst({
+    const latestSpec = typeof db.openAPISpec.findFirst === 'function'
+      ? await db.openAPISpec.findFirst({
           where: { projectId },
           orderBy: { createdAt: 'desc' },
           include: { endpoints: true },
         })
-      : (await (prisma as any).openAPISpec.findMany({
+      : (await db.openAPISpec.findMany({
           where: { projectId },
           orderBy: { createdAt: 'desc' },
           take: 1,
@@ -142,7 +161,7 @@ export const executeRun = async (
     } });
 
     // If no test cases exist, auto-generate them on the fly for all endpoints
-    if (cases.length === 0 && (!testCaseIds || testCaseIds.length === 0) && (prisma as any).testCase?.create) {
+    if (cases.length === 0 && (!testCaseIds || testCaseIds.length === 0) && typeof db.testCase.create === 'function') {
       const specEndpoints = latestSpec.endpoints;
       if (specEndpoints && specEndpoints.length > 0) {
         try {
@@ -168,7 +187,7 @@ export const executeRun = async (
     if (testCaseIds && testCaseIds.length > 0 && cases.length !== new Set(testCaseIds).size) throw new AppError('One or more enabled test cases do not belong to this project', 400, true, 'INVALID_TEST_CASES');
     
     // Create the test run with triggerType
-    const run = await (prisma as any).testRun.create({ data: { projectId, environmentId: envId, status: 'CREATED', totalTests: cases.length, currentLevel: 0, testCaseIds: cases.map((item: any) => item.id), triggerType, initiatedBy: userId } });
+    const run = await db.testRun.create({ data: { projectId, environmentId: envId, status: 'CREATED', totalTests: cases.length, currentLevel: 0, testCaseIds: cases.map((item) => item.id), triggerType, initiatedBy: userId } });
     createdRunId = run.id;
     
     if (cases.length === 0) {
@@ -178,14 +197,14 @@ export const executeRun = async (
     }
 
     const endpointRows = latestSpec.endpoints;
-    const endpointByNode = new Map(endpointRows.map((endpoint: any) => [endpoint.operationId || `${endpoint.method.toUpperCase()} ${endpoint.path}`, endpoint.id]));
+    const endpointByNode = new Map(endpointRows.map((endpoint) => [endpoint.operationId || `${endpoint.method.toUpperCase()} ${endpoint.path}`, endpoint.id]));
     const executableEndpointIds = new Set(cases.map((testCase) => testCase.endpointId));
-    const nodes = [...executableEndpointIds].map((endpointId) => endpointRows.find((endpoint: any) => endpoint.id === endpointId))
+    const nodes = [...executableEndpointIds].map((endpointId) => endpointRows.find((endpoint) => endpoint.id === endpointId))
       .filter((endpoint): endpoint is NonNullable<typeof endpoint> => endpoint !== undefined)
-      .map((endpoint: any) => endpoint.operationId || `${endpoint.method.toUpperCase()} ${endpoint.path}`);
+      .map((endpoint) => endpoint.operationId || `${endpoint.method.toUpperCase()} ${endpoint.path}`);
     const nodeSet = new Set(nodes);
     const edges = cases.flatMap((testCase) => {
-      const endpoint = endpointRows.find((item: any) => item.id === testCase.endpointId);
+      const endpoint = endpointRows.find((item) => item.id === testCase.endpointId);
       if (!endpoint) return [];
       const target = endpoint.operationId || `${endpoint.method.toUpperCase()} ${endpoint.path}`;
       return collectContextSources([testCase.requestBody, testCase.pathParams, testCase.queryParams, testCase.headers])
@@ -239,16 +258,16 @@ export const executeRun = async (
   }
 };
 
-async function executeRunInProcess(runId: string, cases: TestCase[], plan: { levels: string[][] }) {
+async function executeRunInProcess(runId: string, cases: TestCase[], plan: ExecutionPlan) {
   try {
     const workerService = new WorkerService(false);
     for (let lvl = 0; lvl < plan.levels.length; lvl++) {
-      const currentRun = await (prisma as any).testRun.findUnique({ where: { id: runId } });
+      const currentRun = await db.testRun.findUnique({ where: { id: runId } });
       if (!currentRun || currentRun.status !== 'RUNNING') break;
 
-      const jobs = await orchestrator.prepareLevelJobs(runId, lvl, cases, plan as any);
+      const jobs = await orchestrator.prepareLevelJobs(runId, lvl, cases, plan);
       for (const job of jobs) {
-        const existing = await (prisma as any).testResult.findFirst({ where: { testRunId: runId, testCaseId: job.testCaseId } });
+        const existing = await db.testResult.findFirst?.({ where: { testRunId: runId, testCaseId: job.testCaseId } });
         if (!existing) {
           try {
             await workerService.processJobDirectly(job);
@@ -260,7 +279,7 @@ async function executeRunInProcess(runId: string, cases: TestCase[], plan: { lev
     }
 
     // Finalize run completion if not already marked COMPLETED
-    const finalRun = await (prisma as any).testRun.findUnique({ where: { id: runId } });
+    const finalRun = await db.testRun.findUnique({ where: { id: runId } });
     if (finalRun && finalRun.status === 'RUNNING') {
       let metrics = null;
       try {
@@ -268,7 +287,7 @@ async function executeRunInProcess(runId: string, cases: TestCase[], plan: { lev
       } catch (mErr) {
         console.warn('[executeRunInProcess] Metrics calculation warning:', mErr);
       }
-      await (prisma as any).testRun.update({
+      await db.testRun.update({
         where: { id: runId },
         data: {
           status: 'COMPLETED',
@@ -320,8 +339,8 @@ export const getRunGraph = async (req: AuthRequest, res: Response, next: NextFun
     const levels: string[][] = Array.isArray(plan.levels) ? plan.levels.filter((l): l is string[] => Array.isArray(l)) : [];
     const edges = Array.isArray(plan.edges) ? plan.edges as Array<{ from: string; to: string; source?: string }> : [];
     const endpointIds = levels.flat();
-    const endpoints = endpointIds.length
-      ? await (prisma as any).endpoint.findMany({ where: { id: { in: endpointIds } }, select: { id: true, method: true, path: true, operationId: true } }) as Array<{ id: string; method: string; path: string; operationId: string | null }>
+    const endpoints = endpointIds.length && db.endpoint
+      ? await db.endpoint.findMany({ where: { id: { in: endpointIds } }, select: { id: true, method: true, path: true, operationId: true } })
       : [];
     const byId = new Map(endpoints.map((endpoint) => [endpoint.id, endpoint]));
     const results = await db.testResult.findMany({ where: { testRunId: run.id }, select: { status: true, testCase: { select: { endpointId: true } } } }) as unknown as Array<{ status: string; testCase: { endpointId: string } }>;
@@ -334,8 +353,8 @@ export const getRunGraph = async (req: AuthRequest, res: Response, next: NextFun
       stats.set(result.testCase.endpointId, entry);
     }
     const runCaseIds = (run as unknown as { testCaseIds?: unknown }).testCaseIds;
-    const caseCounts = endpointIds.length
-      ? await (prisma as any).testCase.groupBy({ by: ['endpointId'], where: { id: { in: Array.isArray(runCaseIds) ? runCaseIds : [] }, endpointId: { in: endpointIds } }, _count: { _all: true } }) as Array<{ endpointId: string; _count: { _all: number } }>
+    const caseCounts = endpointIds.length && db.testCase.groupBy
+      ? await db.testCase.groupBy({ by: ['endpointId'], where: { id: { in: Array.isArray(runCaseIds) ? runCaseIds : [] }, endpointId: { in: endpointIds } }, _count: { _all: true } })
       : [];
     const planned = new Map(caseCounts.map((row) => [row.endpointId, row._count._all]));
     const nodes = levels.flatMap((level, levelIndex) => level.map((endpointId) => {

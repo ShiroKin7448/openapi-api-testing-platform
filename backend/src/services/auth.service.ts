@@ -47,7 +47,7 @@ export class AuthService {
     }
 
     let isVerified = true;
-    if (typeof (prisma as any).$queryRaw === 'function') {
+    if (typeof (prisma as unknown as { $queryRaw?: unknown }).$queryRaw === 'function') {
       try {
         const emailStatus = await prisma.$queryRaw<Array<{ emailVerified: boolean }>>`
           SELECT "emailVerified" FROM "User" WHERE "id" = ${user.id} LIMIT 1

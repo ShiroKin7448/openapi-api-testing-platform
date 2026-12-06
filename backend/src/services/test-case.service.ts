@@ -1,4 +1,4 @@
-import { Prisma, TestCase as PrismaTestCase } from '@prisma/client';
+import { Prisma, TestCase as PrismaTestCase, TestCaseStatus } from '@prisma/client';
 import prisma from '../utils/prisma';
 import { DataGeneratorService } from './data-generator.service';
 import { NegativeGeneratorService } from './negative-generator.service';
@@ -212,7 +212,7 @@ export class TestCaseService {
       data.dataset = updates.datasetId ? { connect: { id: updates.datasetId } } : { disconnect: true };
     }
     if (updates.enabled !== undefined) (data as Prisma.TestCaseUpdateInput & { enabled: boolean }).enabled = updates.enabled;
-    if (updates.status !== undefined) data.status = updates.status as any;
+    if (updates.status !== undefined) data.status = updates.status as TestCaseStatus;
     return testCaseDto(await prisma.testCase.update({ where: { id }, data }));
   }
 
@@ -247,7 +247,7 @@ export class TestCaseService {
   async bulkUpdateStatus(ids: string[], status: string, userId: string): Promise<void> {
     await prisma.testCase.updateMany({
       where: { id: { in: ids } },
-      data: { status: status as any, modifiedBy: userId, modifiedAt: new Date(), version: { increment: 1 } },
+      data: { status: status as TestCaseStatus, modifiedBy: userId, modifiedAt: new Date(), version: { increment: 1 } },
     });
   }
 
@@ -261,7 +261,7 @@ export class TestCaseService {
     if (updates.pathParams !== undefined) data.pathParams = inputJson(updates.pathParams);
     if (updates.headers !== undefined) data.headers = inputJson(updates.headers);
     if (updates.expectedResponse !== undefined) data.expectedResponse = inputJson(updates.expectedResponse);
-    if (updates.status !== undefined) data.status = updates.status as any;
+    if (updates.status !== undefined) data.status = updates.status as TestCaseStatus;
     return testCaseDto(await prisma.testCase.update({ where: { id }, data }));
   }
 }

@@ -5,7 +5,6 @@ import { ALL_MEMBER_ROLES } from '../services/workspace.service';
 import { AnalyticsService } from '../services/analytics.service';
 import { AppError } from '../utils/AppError';
 import prisma from '../utils/prisma';
-import { WorkspaceRole } from '@shared/types';
 
 const workspaceService = new WorkspaceService();
 const analyticsService = new AnalyticsService();

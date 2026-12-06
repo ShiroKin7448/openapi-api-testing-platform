@@ -11,7 +11,8 @@ import { queryKeys } from '../api/queryClient';
 import { apiErrorMessage } from '../api/errors';
 import NotificationChannels from '../components/NotificationChannels';
 import { useCurrentRole } from '../hooks/useCurrentRole';
-import { Callout, Card, ConfirmDialog, CopyButton, EmptyState, ErrorBlock, LoadingBlock, PageHeader, Tabs, formatDateTime } from '../components/ui';
+import { Callout, Card, ConfirmDialog, CopyButton, EmptyState, ErrorBlock, LoadingBlock, PageHeader, Tabs } from '../components/ui';
+import { formatDateTime } from '../components/uiUtils';
 import workflowTemplate from '../../../examples/ci/api-test.yml?raw';
 import shellTemplate from '../../../examples/ci/run-api-tests.sh?raw';
 

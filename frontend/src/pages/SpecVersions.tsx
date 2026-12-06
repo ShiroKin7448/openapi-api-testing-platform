@@ -5,7 +5,8 @@ import { ArrowLeftRight, ArrowRight, ChevronDown, ChevronRight, GitBranch, Uploa
 import { specVersionsApi, type ChangeSeverity, type EndpointDiffDto } from '../api/specVersions.api';
 import { queryKeys } from '../api/queryClient';
 import { apiErrorMessage } from '../api/errors';
-import { Card, EmptyState, ErrorBlock, LoadingBlock, MethodBadge, PageHeader, StatCard, formatDateTime } from '../components/ui';
+import { Card, EmptyState, ErrorBlock, LoadingBlock, MethodBadge, PageHeader, StatCard } from '../components/ui';
+import { formatDateTime } from '../components/uiUtils';
 
 const SEVERITY: Record<ChangeSeverity, { label: string; dot: string; row: string; badge: string }> = {
   added: { label: 'Bổ sung', dot: 'bg-emerald-500', row: 'border-l-emerald-500 bg-emerald-50/60 dark:bg-emerald-500/5', badge: 'badge-success' },
