@@ -122,6 +122,10 @@ export default function DependencyGraphView({ nodes, edges, height = 460 }: { no
       <style>{`
         .dep-node{width:250px;border:2px solid;border-radius:12px;padding:8px 10px;transition:all .3s ease;box-shadow:0 1px 3px rgba(0,0,0,.08)}
         .dep-node-running{animation:dep-pulse 1.1s ease-in-out infinite}
+        .dark .react-flow__controls-button{background:#1e293b;border-bottom:1px solid #334155;color:#e2e8f0}
+        .dark .react-flow__controls-button:hover{background:#334155}
+        .dark .react-flow__controls-button svg{fill:currentColor}
+        .dark .react-flow__controls{box-shadow:0 0 0 1px #334155}
         @keyframes dep-pulse{0%,100%{box-shadow:0 0 0 0 rgba(14,165,233,.65)}50%{box-shadow:0 0 0 7px rgba(14,165,233,0)}}
       `}</style>
       <div className="flex flex-wrap items-center gap-3 px-4 py-2 text-[11px] text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
