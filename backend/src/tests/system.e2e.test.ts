@@ -98,6 +98,7 @@ systemDescribe('full system integration (PostgreSQL + Redis + BullMQ worker)', (
     const registration = await api('/auth/register', json('POST', { email, password: 'system-e2e-password', name: 'System E2E' }), '');
     expect(registration.status).toBe(201);
     expect(registration.body).not.toHaveProperty('passwordHash');
+    await database.user.update({ where: { email }, data: { emailVerified: true } });
     const login = await api('/auth/login', json('POST', { email, password: 'system-e2e-password' }), '');
     expect(login.status).toBe(200);
     token = String(data(login).token);
@@ -237,8 +238,12 @@ systemDescribe('full system integration (PostgreSQL + Redis + BullMQ worker)', (
     const invalidImport = await api(`/projects/${projectId}/specs/import`, { method: 'POST', body: invalidFile });
     expect(invalidImport.status).toBe(400);
 
-    const unauthorizedRegistration = await api('/auth/register', json('POST', { email: `outsider-${Date.now()}@example.test`, password: 'system-e2e-password', name: 'Outsider' }), '');
-    const outsiderLogin = await api('/auth/login', json('POST', { email: String(asRecord(unauthorizedRegistration.body.data).email), password: 'system-e2e-password' }), '');
+    const outsiderEmail = `outsider-${Date.now()}@example.test`;
+    const unauthorizedRegistration = await api('/auth/register', json('POST', { email: outsiderEmail, password: 'system-e2e-password', name: 'Outsider' }), '');
+    expect(unauthorizedRegistration.status).toBe(201);
+    await database.user.update({ where: { email: outsiderEmail }, data: { emailVerified: true } });
+    const outsiderLogin = await api('/auth/login', json('POST', { email: outsiderEmail, password: 'system-e2e-password' }), '');
+    expect(outsiderLogin.status).toBe(200);
     const outsiderToken = String(data(outsiderLogin).token);
     const unauthorizedRun = await api(`/projects/${projectId}/test-runs`, json('POST', { environmentId }), outsiderToken);
     expect(unauthorizedRun.status).toBe(403);

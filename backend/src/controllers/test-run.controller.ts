@@ -239,14 +239,13 @@ export const executeRun = async (
     const jobs = await orchestrator.startRun(run.id, cases as unknown as TestCase[], executablePlan);
     if (jobs.length === 0) throw new AppError('Execution plan produced no runnable jobs', 422, true, 'EMPTY_EXECUTION_LEVEL');
 
-    // Attempt BullMQ enqueue, and trigger background sequential in-process runner so completion is guaranteed
+    // Attempt BullMQ enqueue; only fall back to sequential in-process execution when Redis/BullMQ is unavailable.
     try {
       await getQueueAdapter().enqueueBatch(jobs);
     } catch (queueErr) {
       console.warn('[executeRun] BullMQ queue unavailable, using pure in-process execution:', queueErr);
+      void executeRunInProcess(run.id, cases as unknown as TestCase[], executablePlan);
     }
-
-    void executeRunInProcess(run.id, cases as unknown as TestCase[], executablePlan);
 
     await auditLogService.record(workspaceId, userId, 'TEST_RUN_STARTED', 'TestRun', run.id, { projectId, triggerType, totalTests: cases.length });
     return { runId: run.id, status: 'RUNNING', totalTests: cases.length };
