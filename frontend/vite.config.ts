@@ -10,6 +10,19 @@ export default defineConfig({
       '@shared': path.resolve(__dirname, '../shared')
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+          'query-state': ['@tanstack/react-query', 'axios', 'zustand', 'react-hot-toast'],
+          charts: ['recharts'],
+          flow: ['@xyflow/react'],
+          icons: ['lucide-react'],
+        },
+      },
+    },
+  },
   server: {
     port: 3001,
     proxy: {

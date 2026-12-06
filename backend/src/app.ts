@@ -25,7 +25,10 @@ if (process.env.TRUST_PROXY) app.set('trust proxy', /^\d+$/.test(process.env.TRU
 
 // Middlewares
 app.use(requestCorrelation);
-app.use(cors());
+const corsOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean)
+  : undefined;
+app.use(cors(corsOrigins?.length ? { origin: corsOrigins, credentials: true } : undefined));
 app.use(express.json({ limit: '5mb' }));
 app.use(express.text({ type: ['application/yaml', 'text/yaml', 'application/x-yaml'], limit: '5mb' }));
 

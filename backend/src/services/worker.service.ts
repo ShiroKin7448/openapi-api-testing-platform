@@ -164,7 +164,8 @@ export class WorkerService {
       headers['x-fail-level'] = target.variables.FAIL_LEVEL;
     }
 
-    const targetIsLoopback = ['localhost', '127.0.0.1', '::1'].includes(requestUrl.hostname);
+    const allowLoopback = process.env.ALLOW_LOOPBACK_TARGETS !== 'false' || process.env.NODE_ENV === 'test';
+    const targetIsLoopback = allowLoopback && ['localhost', '127.0.0.1', '::1'].includes(requestUrl.hostname);
     const parsedTimeout = Number(process.env.WORKER_REQUEST_TIMEOUT_MS ?? 5000);
     const timeout = Number.isInteger(parsedTimeout) && parsedTimeout > 0 ? parsedTimeout : 5000;
 
