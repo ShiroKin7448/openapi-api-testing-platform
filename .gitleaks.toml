@@ -1,0 +1,24 @@
+title = "Gitleaks configuration for OpenAPI Testing Platform"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow synthetic test secrets and local build artifacts"
+paths = [
+  '''^backend/build/''',
+  '''^backend/build-verification/''',
+  '''^backend/dist/''',
+  '''^backend/coverage/''',
+  '''^frontend/dist/''',
+  '''^tools/''',
+  '''^evidence/''',
+]
+regexes = [
+  '''phase14-api-test-secret-at-least-32''',
+  '''phase15-api-test-secret-at-least-32''',
+  '''test-run-api-secret-at-least-32-chars''',
+  '''test-case-api-secret-at-least-32''',
+  '''test-run-events-secret-at-least-32''',
+  '''replace-with-''',
+]

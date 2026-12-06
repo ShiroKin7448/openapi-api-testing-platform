@@ -69,14 +69,15 @@ jobs:
         working-directory: frontend
         run: npm run build
 
-      - name: Run Backend Unit & Integration Tests (221 tests)
+      - name: Run Backend Unit & Integration Tests
         working-directory: backend
-        run: npm test
+        run: |
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export ENCRYPTION_KEY="$(openssl rand -base64 32)"
+          npm test
         env:
           DATABASE_URL: "postgresql://root:rootpassword@localhost:5432/autotest_db?schema=public"
           REDIS_URL: "redis://localhost:6379/0"
-          JWT_SECRET: "4f8a9c2d1e3b5f7a6d8c0e2b4f1a3c5d7e9f1a2b3c4d5e6f7a8b9c0d1e2f3a4b"
-          ENCRYPTION_KEY: "V/B7w5Y4uE9qL3+pM0xK1jD6fR8zS2gC5vN4bA1cE8w="
 
       - name: Run Benchmark Suite
         working-directory: backend
