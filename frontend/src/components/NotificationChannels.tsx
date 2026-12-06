@@ -16,6 +16,11 @@ const EVENT_LABEL: Record<NotificationEvent, string> = {
   ALL_RUNS: 'Mọi lượt chạy (kể cả thủ công/CI)',
 };
 const DEFAULT_EVENTS: NotificationEvent[] = ['SCHEDULED_RUN', 'REGRESSION'];
+const SETUP_HINT: Record<ChannelType, string> = {
+  DISCORD: 'Cách lấy nhanh: Mở kênh Discord → Chỉnh sửa kênh → Tích hợp (Integrations) → Webhook → Sao chép URL webhook.',
+  SLACK: 'Cách lấy nhanh: Vào Slack App → Incoming Webhooks → Chọn kênh nhận tin và sao chép URL https://hooks.slack.com/services/...',
+  TELEGRAM: 'Cách lấy nhanh: Nhắn @BotFather (/newbot) để lấy Bot token, rồi lấy Chat ID từ @userinfobot hoặc nhóm (bắt đầu bằng -100...).',
+};
 
 export default function NotificationChannels({ projectId, canManage }: { projectId: string; canManage: boolean }) {
   const queryClient = useQueryClient();
@@ -78,8 +83,18 @@ export default function NotificationChannels({ projectId, canManage }: { project
                 placeholder={type === 'DISCORD' ? 'https://discord.com/api/webhooks/…' : 'https://hooks.slack.com/services/…'} />
             </label>
           )}
+          <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-white/[0.03] dark:text-slate-400">
+            {SETUP_HINT[type]}
+          </p>
           <fieldset>
-            <legend className="field-label">Gửi khi</legend>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <legend className="field-label !mb-0">Gửi khi</legend>
+              <div className="flex gap-2 text-[11px]">
+                <button type="button" onClick={() => setEvents(['RUN_FAILED', 'REGRESSION'])} className="text-primary-600 hover:underline dark:text-primary-400">Chỉ báo lỗi &amp; hồi quy</button>
+                <span className="text-slate-300">·</span>
+                <button type="button" onClick={() => setEvents(['ALL_RUNS'])} className="text-primary-600 hover:underline dark:text-primary-400">Mọi lượt chạy</button>
+              </div>
+            </div>
             <div className="mt-1 grid gap-1.5 sm:grid-cols-2">
               {(Object.keys(EVENT_LABEL) as NotificationEvent[]).map((event) => (
                 <label key={event} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={events.includes(event)} onChange={() => toggleEvent(event)} />{EVENT_LABEL[event]}</label>

@@ -9,8 +9,10 @@ import { PageHeader, EmptyState, ErrorBlock, MethodBadge } from '@/components/ui
 import JsonEditor from '@/components/JsonEditor';
 import ExportMenu from '@/components/ExportMenu';
 import OpenAPIImport from '@/components/OpenAPIImport';
+import NotificationChannels from '@/components/NotificationChannels';
 import { reportsApi } from '@/api/reports.api';
 import { openapiApi } from '@/api/openapi.api';
+import { notificationsApi } from '@/api/notifications.api';
 
 vi.mock('@/api/reports.api', () => ({
   reportsApi: {
@@ -27,6 +29,16 @@ vi.mock('@/api/openapi.api', () => ({
     get: vi.fn(),
     endpoints: vi.fn(),
     flow: vi.fn(),
+  },
+}));
+
+vi.mock('@/api/notifications.api', () => ({
+  notificationsApi: {
+    list: vi.fn().mockResolvedValue([]),
+    create: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn(),
+    test: vi.fn(),
   },
 }));
 
@@ -258,5 +270,60 @@ describe('OpenAPIImport component', () => {
         expect(onSuccess).toHaveBeenCalledTimes(1);
       });
     }
+  });
+
+  it('fills sample OpenAPI YAML when clicking quick example button', () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <OpenAPIImport
+          projectId="proj-1"
+          projectName="Petstore"
+          onSuccess={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </QueryClientProvider>
+    );
+
+    const sampleBtn = screen.getByRole('button', { name: /Dùng đặc tả mẫu/i });
+    fireEvent.click(sampleBtn);
+
+    const textarea = container.querySelector('textarea');
+    expect(textarea).not.toBeNull();
+    expect(textarea?.value).toContain('openapi: 3.0.3');
+    expect(textarea?.value).toContain('http://127.0.0.1:8080');
+  });
+});
+
+describe('NotificationChannels component', () => {
+  it('shows inline setup hints per platform and event presets', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <NotificationChannels projectId="proj-1" canManage />
+      </QueryClientProvider>
+    );
+
+    expect(screen.getByText(/Discord → Chỉnh sửa kênh/i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(notificationsApi.list).toHaveBeenCalledWith('proj-1');
+    });
+
+    const platformSelect = screen.getByLabelText(/Nền tảng/i);
+    fireEvent.change(platformSelect, { target: { value: 'TELEGRAM' } });
+    expect(screen.getByText(/@BotFather/i)).toBeInTheDocument();
+
+    const allRunsBtn = screen.getByRole('button', { name: /Mọi lượt chạy/i });
+    fireEvent.click(allRunsBtn);
+    await waitFor(() => {
+      const checkboxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
+      expect(checkboxes.some((box) => box.checked)).toBe(true);
+    });
   });
 });

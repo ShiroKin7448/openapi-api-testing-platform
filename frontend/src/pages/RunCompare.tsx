@@ -101,12 +101,12 @@ export default function RunCompare() {
       {data && (
         <>
           <div className="grid gap-3 md:grid-cols-2">
-            {[{ label: 'A', run: data.base }, { label: 'B', run: data.head }].map(({ label, run }) => (
+            {[{ label: 'A (Mốc so sánh)', run: data.base }, { label: 'B (Lượt kiểm tra)', run: data.head }].map(({ label, run }) => (
               <div key={label} className="glass-panel flex items-center justify-between gap-3 p-4">
                 <div className="min-w-0">
                   <div className="text-xs text-slate-500">Lượt chạy {label} · {TRIGGER_LABEL[run.triggerType] ?? run.triggerType}</div>
                   <Link to={`/projects/${projectId}/runs/${run.id}`} className="font-mono text-sm font-semibold text-primary-700 hover:underline dark:text-primary-300">#{run.id.slice(0, 8)}</Link>
-                  <div className="text-xs text-slate-500">{formatDateTime(run.startTime ?? run.createdAt)}</div>
+                  <div className="text-xs text-slate-500">{formatDateTime(run.startTime ?? run.createdAt)} · Vi phạm hợp đồng: {run.summary.contractViolations}</div>
                 </div>
                 <div className="text-right">
                   <div className="text-2xl font-bold tabular-nums">{run.summary.passRate}%</div>
@@ -114,6 +114,22 @@ export default function RunCompare() {
                 </div>
               </div>
             ))}
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 text-xs text-slate-700 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-300 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong>Tóm tắt thay đổi A → B:</strong> Tỷ lệ Pass thay đổi{' '}
+              <strong className={data.head.summary.passRate < data.base.summary.passRate ? 'text-rose-600 dark:text-rose-400' : data.head.summary.passRate > data.base.summary.passRate ? 'text-emerald-600 dark:text-emerald-400' : ''}>
+                {data.head.summary.passRate - data.base.summary.passRate >= 0 ? '+' : ''}
+                {Number((data.head.summary.passRate - data.base.summary.passRate).toFixed(2))}%
+              </strong>
+              {' · '}
+              {data.counts.NEW_FAILURE > 0
+                ? `${data.counts.NEW_FAILURE} ca chuyển từ Đạt → Lỗi (cần xử lý hồi quy)`
+                : 'Không phát sinh lỗi hồi quy mới'}
+              {data.counts.FIXED > 0 ? ` · ${data.counts.FIXED} ca đã khắc phục` : ''}
+            </span>
+            <span className="text-slate-500 dark:text-slate-400">Ngưỡng cảnh báo độ trễ: &gt; {data.thresholdPercent}%</span>
           </div>
 
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
