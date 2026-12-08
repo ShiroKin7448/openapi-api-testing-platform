@@ -15,6 +15,66 @@ type ImportPhase = 'idle' | 'uploading' | 'parsing' | 'importing' | 'success' | 
 interface ImportErrorResponse { error?: { code?: string; message?: string }; }
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
+const SAMPLE_OPENAPI_YAML = `openapi: 3.0.3
+info:
+  title: Sample Demo API
+  version: 1.0.0
+servers:
+  - url: http://127.0.0.1:8080
+paths:
+  /users:
+    get:
+      operationId: listUsers
+      responses:
+        '200':
+          description: User list
+    post:
+      operationId: createUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+                username:
+                  type: string
+                  minLength: 4
+                  maxLength: 20
+                age:
+                  type: integer
+                  minimum: 18
+                  maximum: 100
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, email]
+                properties:
+                  id:
+                    type: string
+                  email:
+                    type: string
+  /users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getUser
+      responses:
+        '200':
+          description: User detail`;
+
 export default function OpenAPIImport({ projectId, projectName, onSuccess, onClose }: OpenAPIImportProps) {
   const [activeTab, setActiveTab] = useState<TabMode>('FILE');
   const [rawContent, setRawContent] = useState('');
@@ -106,7 +166,37 @@ export default function OpenAPIImport({ projectId, projectName, onSuccess, onClo
         <div className="p-6 space-y-5">
           {!importResult && <>
             <div className="flex space-x-1 p-1 bg-slate-100 dark:bg-dark-950 border border-slate-200 dark:border-white/[0.08] rounded-xl text-xs font-semibold">{([{ id: 'FILE', label: 'Tải file lên', icon: UploadCloud }, { id: 'RAW', label: 'Dán JSON / YAML', icon: FileJson }] as const).map((tab) => { const Icon = tab.icon; return <button key={tab.id} disabled={busy} onClick={() => { setActiveTab(tab.id); setErrorMessage(''); setPhase('idle'); }} className={`flex-1 py-2 rounded-lg flex items-center justify-center gap-1.5 disabled:opacity-50 ${activeTab === tab.id ? 'bg-white dark:bg-primary-600 text-primary-700 dark:text-white shadow-sm font-bold' : 'text-slate-600 dark:text-slate-400'}`}><Icon className="w-3.5 h-3.5" />{tab.label}</button>; })}</div>
-            {activeTab === 'FILE' ? <label onDragEnter={(event) => { event.preventDefault(); setDragging(true); }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }} onDrop={onDrop} className={`border-2 border-dashed rounded-2xl p-8 flex flex-col items-center justify-center text-slate-500 cursor-pointer transition-colors ${dragging ? 'border-primary-500 bg-primary-50 dark:bg-primary-500/10' : 'border-slate-300 dark:border-white/[0.15] hover:border-primary-500 bg-slate-50/50 dark:bg-dark-950/40'} ${busy ? 'pointer-events-none opacity-60' : ''}`}><FileText className="w-9 h-9 mb-2 text-primary-600" /><span className="text-xs font-bold">{file?.name ?? 'Kéo thả file OpenAPI vào đây'}</span><span className="text-[11px] text-slate-400 mt-1">or click to choose • JSON, YAML, YML • 5 MB maximum</span><input type="file" accept=".json,.yaml,.yml,application/json,application/yaml,text/yaml" disabled={busy} className="sr-only" onChange={(event) => chooseFile(event.target.files?.[0])} /></label> : <div className="space-y-2"><label className="text-xs font-semibold block">Dán nội dung JSON hoặc YAML</label><textarea disabled={busy} value={rawContent} onChange={(event) => setRawContent(event.target.value)} placeholder={'openapi: 3.0.3\ninfo:\n  title: My API\n  version: 1.0.0\npaths: {}'} className="input-premium h-48 font-mono text-xs resize-y disabled:opacity-60" /></div>}
+            {activeTab === 'FILE' ? (
+              <div className="space-y-2.5">
+                <label onDragEnter={(event) => { event.preventDefault(); setDragging(true); }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }} onDrop={onDrop} className={`border-2 border-dashed rounded-2xl p-8 flex flex-col items-center justify-center text-slate-500 cursor-pointer transition-colors ${dragging ? 'border-primary-500 bg-primary-50 dark:bg-primary-500/10' : 'border-slate-300 dark:border-white/[0.15] hover:border-primary-500 bg-slate-50/50 dark:bg-dark-950/40'} ${busy ? 'pointer-events-none opacity-60' : ''}`}><FileText className="w-9 h-9 mb-2 text-primary-600" /><span className="text-xs font-bold">{file?.name ?? 'Kéo thả file OpenAPI vào đây'}</span><span className="text-[11px] text-slate-400 mt-1">or click to choose • JSON, YAML, YML • 5 MB maximum</span><input type="file" accept=".json,.yaml,.yml,application/json,application/yaml,text/yaml" disabled={busy} className="sr-only" onChange={(event) => chooseFile(event.target.files?.[0])} /></label>
+                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 px-1">
+                  <span>Chưa có sẵn file OpenAPI?</span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => { setActiveTab('RAW'); setRawContent(SAMPLE_OPENAPI_YAML); setErrorMessage(''); setPhase('idle'); }}
+                    className="font-semibold text-primary-600 hover:underline dark:text-primary-400"
+                  >
+                    Dùng đặc tả mẫu (Sample API)
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold block">Dán nội dung JSON hoặc YAML</label>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => { setRawContent(SAMPLE_OPENAPI_YAML); setErrorMessage(''); setPhase('idle'); }}
+                    className="btn-secondary py-1 px-2.5 text-[11px] font-semibold"
+                  >
+                    <Sparkles className="w-3 h-3" />Chèn ví dụ OpenAPI mẫu
+                  </button>
+                </div>
+                <textarea disabled={busy} value={rawContent} onChange={(event) => setRawContent(event.target.value)} placeholder={'openapi: 3.0.3\ninfo:\n  title: My API\n  version: 1.0.0\npaths: {}'} className="input-premium h-48 font-mono text-xs resize-y disabled:opacity-60" />
+              </div>
+            )}
             {(phase === 'uploading' || phase === 'parsing' || phase === 'importing') && <div aria-live="polite" className="space-y-2"><p className="text-xs text-primary-700 dark:text-primary-300">{phaseLabel[phase]}</p>{phase === 'uploading' && <div className="h-1.5 rounded bg-slate-200 dark:bg-dark-950 overflow-hidden"><div className="h-full bg-primary-500 transition-all" style={{ width: `${progress}%` }} /></div>}<div className="flex gap-3 text-[10px] text-slate-400"><span className={phase === 'uploading' ? 'text-primary-600 font-bold' : ''}>Tải lên</span><span className={phase === 'parsing' ? 'text-primary-600 font-bold' : ''}>Đọc & kiểm tra</span><span className={phase === 'importing' ? 'text-primary-600 font-bold' : ''}>Lưu</span></div></div>}
             {(phase === 'validation-error' || phase === 'network-error') && <div role="alert" className="p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2"><AlertCircle className="w-4 h-4" />{errorMessage}</div>}
           </>}

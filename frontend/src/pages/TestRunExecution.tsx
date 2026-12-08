@@ -105,17 +105,36 @@ const resultDetails = (result: TestRunResultDto) => {
   const errors = Array.isArray(response.validationErrors)
     ? response.validationErrors.filter((item): item is string => typeof item === 'string')
     : [];
-  const message =
-    typeof response.error === 'string'
-      ? response.error
-      : typeof response.message === 'string'
-        ? response.message
-        : errors[0] ?? '';
+  const assertionFailures = Array.isArray(response.assertionResults)
+    ? response.assertionResults
+        .map((item) => objectValue(item))
+        .filter((item) => item.passed === false)
+        .map((item) => {
+          const expr = typeof item.expression === 'string' ? item.expression : 'Assertion';
+          const err = typeof item.error === 'string' ? ` (${item.error})` : '';
+          return `Điều kiện không đạt: ${expr}${err}`;
+        })
+    : [];
   const actualStatus =
     typeof response.status === 'number' || typeof response.status === 'string'
       ? String(response.status)
       : '—';
-  return { actualStatus, contractValid: errors.length === 0, errors, message };
+  const expectedStatus = statusCode(result.testCase.expectedResponse);
+  const reasons: string[] = [];
+  if (typeof response.error === 'string' && response.error) reasons.push(response.error);
+  else if (typeof response.message === 'string' && response.message) reasons.push(response.message);
+  if (
+    (result.status === 'FAILED' || result.status === 'ERROR') &&
+    expectedStatus !== '—' &&
+    actualStatus !== '—' &&
+    expectedStatus !== actualStatus
+  ) {
+    reasons.push(`Mã HTTP không khớp: kỳ vọng ${expectedStatus} nhưng nhận ${actualStatus}`);
+  }
+  reasons.push(...errors, ...assertionFailures);
+  const uniqueReasons = Array.from(new Set(reasons));
+  const message = uniqueReasons[0] ?? '';
+  return { actualStatus, contractValid: errors.length === 0, errors, message, reasons: uniqueReasons };
 };
 
 const getRequestDetails = (result: TestRunResultDto) => {
@@ -1015,6 +1034,22 @@ export default function TestRunExecution() {
                   </div>
                 </div>
               </div>
+
+              {/* Quick Failure Reason Callout */}
+              {(selectedResult.status === 'FAILED' || selectedResult.status === 'ERROR') &&
+                resultDetails(selectedResult).reasons.length > 0 && (
+                  <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-rose-800 dark:text-rose-200 space-y-1.5">
+                    <span className="font-bold text-[11px] flex items-center gap-1.5 text-rose-700 dark:text-rose-300">
+                      <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                      Nguyên nhân ca kiểm thử thất bại
+                    </span>
+                    <ul className="list-disc pl-5 space-y-1 text-xs">
+                      {resultDetails(selectedResult).reasons.map((reason, idx) => (
+                        <li key={idx}>{reason}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
               {/* Mutation details if negative */}
               {selectedResult.testCase.type === 'NEGATIVE' && (

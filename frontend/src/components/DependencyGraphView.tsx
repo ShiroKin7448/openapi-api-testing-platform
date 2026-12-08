@@ -128,15 +128,20 @@ export default function DependencyGraphView({ nodes, edges, height = 460 }: { no
         .dark .react-flow__controls{box-shadow:0 0 0 1px #334155}
         @keyframes dep-pulse{0%,100%{box-shadow:0 0 0 0 rgba(14,165,233,.65)}50%{box-shadow:0 0 0 7px rgba(14,165,233,0)}}
       `}</style>
-      <div className="flex flex-wrap items-center gap-3 px-4 py-2 text-[11px] text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
-        <span className="font-semibold text-slate-700 dark:text-slate-200">{nodes.length} endpoint · {levelCount} tầng (Kahn)</span>
-        {(['pending', 'running', 'passed', 'failed', 'halted'] as GraphNodeStatus[]).map((status) => (
-          <span key={status} className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-sm border-2" style={{ borderColor: STATUS_STYLE[status].border, background: STATUS_STYLE[status].bg }} />
-            {STATUS_STYLE[status].text}
-          </span>
-        ))}
-        <span className="inline-flex items-center gap-1"><Octagon className="w-3 h-3" /> Mũi tên nét đứt: bị dừng an toàn</span>
+      <div className="border-b border-slate-200 px-4 py-2 dark:border-white/[0.08]">
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+          <span className="font-semibold text-slate-700 dark:text-slate-200">{nodes.length} endpoint · {levelCount} tầng (Kahn)</span>
+          {(['pending', 'running', 'passed', 'failed', 'halted'] as GraphNodeStatus[]).map((status) => (
+            <span key={status} className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-sm border-2" style={{ borderColor: STATUS_STYLE[status].border, background: STATUS_STYLE[status].bg }} />
+              {STATUS_STYLE[status].text}
+            </span>
+          ))}
+          <span className="inline-flex items-center gap-1"><Octagon className="w-3 h-3" /> Mũi tên nét đứt: bị dừng an toàn</span>
+        </div>
+        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+          Cách đọc: Thực thi từ trái sang phải theo từng Level (Level 0 chạy trước để lấy ID/token, truyền sang Level sau). Nếu bước trước Fail, các nhánh phụ thuộc phía sau sẽ chuyển Halted để tránh lỗi dây chuyền.
+        </p>
       </div>
       <div style={{ height }} className="w-full">
         <ReactFlow

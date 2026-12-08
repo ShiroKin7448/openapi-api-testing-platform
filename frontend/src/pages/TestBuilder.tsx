@@ -199,6 +199,11 @@ export default function TestBuilder() {
               </div>
 
               {/* Case picker */}
+              {activeCases.length > 0 && (
+                <div className="border-b border-slate-100 bg-slate-50/70 px-4 py-1.5 text-[11px] text-slate-500 dark:border-white/[0.04] dark:bg-white/[0.02] dark:text-slate-400">
+                  Sinh ca tự động gồm 3 loại: <strong>Hợp lệ</strong> (luồng chuẩn) · <strong>Dữ liệu sai</strong> (kiểm tra API bắt lỗi 4xx) · <strong>Biên</strong> (min/max/độ dài).
+                </div>
+              )}
               <div className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-200 px-4 py-2 dark:border-white/[0.06]">
                 {cases.isLoading && <span className="text-xs text-slate-500">Đang tải kịch bản…</span>}
                 {cases.isError && <span className="text-xs text-rose-600">{apiErrorMessage(cases.error, 'Không tải được kịch bản.')} <button onClick={() => void cases.refetch()} className="underline">Thử lại</button></span>}
