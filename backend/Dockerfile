@@ -24,10 +24,12 @@ COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/backend/package.json ./backend/package.json
 COPY --from=build /app/backend/build ./backend/build
 COPY --from=build /app/backend/prisma ./backend/prisma
-# node_modules/@shared/types is a workspace symlink to /app/shared/types. In the runtime image that
-# folder holds the *compiled* JS so runtime enums (WorkspaceRole, TestResultStatus, …) load under plain Node.
+# Link compiled JS for @shared/types under /app/node_modules so Node resolves runtime enums cleanly
+# even when `npm ci --workspace backend` skips sibling workspace symlinks.
 COPY --from=build /app/backend/build/shared/types/ ./shared/types/
-RUN echo '{"name":"@shared/types","version":"1.0.0","main":"index.js"}' > ./shared/types/package.json
+RUN echo '{"name":"@shared/types","version":"1.0.0","main":"index.js"}' > ./shared/types/package.json \
+    && mkdir -p /app/node_modules/@shared \
+    && ln -sfn /app/shared/types /app/node_modules/@shared/types
 COPY docker/backend-entrypoint.sh /usr/local/bin/backend-entrypoint.sh
 RUN chmod +x /usr/local/bin/backend-entrypoint.sh && chown -R node:node /app
 USER node
