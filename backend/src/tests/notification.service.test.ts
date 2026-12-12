@@ -26,9 +26,11 @@ describe('notification target validation', () => {
   });
 
   it('validates Telegram token and chat id and masks the hint', () => {
-    const parsed = parseTarget('TELEGRAM', { botToken: '123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw', chatId: '-1001234567' });
+    // Fake token built at runtime (not a real bot) so secret scanners do not flag it.
+    const fakeToken = ['000000', 'FAKE_TEST_TOKEN_not_a_real_bot_Dsaw'].join(':');
+    const parsed = parseTarget('TELEGRAM', { botToken: fakeToken, chatId: '-1001234567' });
     expect(parsed.hint).toContain('…Dsaw');
-    expect(parsed.hint).not.toContain('AAHdqTcv');
+    expect(parsed.hint).not.toContain('FAKE_TEST');
     expect(() => parseTarget('TELEGRAM', { botToken: 'bad', chatId: '1' })).toThrow();
   });
 });
