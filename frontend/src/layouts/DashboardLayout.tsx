@@ -39,8 +39,13 @@ export default function DashboardLayout() {
   const logout = useAuthStore((state) => state.logout);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const setActiveWorkspace = useWorkspaceStore((state) => state.setActiveWorkspace);
+  const environmentByProject = useWorkspaceStore((state) => state.environmentByProject);
+  const setProjectEnvironment = useWorkspaceStore((state) => state.setProjectEnvironment);
   const { theme, setTheme } = useThemeStore();
-  const [environmentId, setEnvironmentId] = useState('');
+  const environmentId = projectId ? (environmentByProject[projectId] ?? '') : '';
+  const setEnvironmentId = (id: string) => {
+    if (projectId) setProjectEnvironment(projectId, id);
+  };
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const workspaces = useQuery({ queryKey: queryKeys.workspaces, queryFn: workspacesApi.list });
@@ -66,7 +71,12 @@ export default function DashboardLayout() {
     if (!activeWorkspaceId && workspaces.data?.[0]) setActiveWorkspace(workspaces.data[0].id);
     else if (activeWorkspaceId && workspaces.data && !workspaces.data.some((workspace) => workspace.id === activeWorkspaceId) && workspaces.data[0]) setActiveWorkspace(workspaces.data[0].id);
   }, [activeWorkspaceId, setActiveWorkspace, workspaces.data]);
-  useEffect(() => { if (environments.data?.length && !environments.data.some((env) => env.id === environmentId)) setEnvironmentId(environments.data[0].id); }, [environments.data, environmentId]);
+  useEffect(() => {
+    if (!projectId || !environments.data?.length) return;
+    if (!environments.data.some((env) => env.id === environmentId)) {
+      setProjectEnvironment(projectId, environments.data[0].id);
+    }
+  }, [projectId, environments.data, environmentId, setProjectEnvironment]);
   useEffect(() => {
     if (projectId && projects.data && !projects.data.some((item) => item.id === projectId) && projects.data[0]) navigate(`/projects/${projects.data[0].id}`, { replace: true });
   }, [projectId, projects.data, navigate]);
@@ -201,7 +211,7 @@ export default function DashboardLayout() {
                 <label htmlFor="environment-select" className="text-xs text-slate-500">Môi trường</label>
                 {environments.isError ? <button className="text-xs text-rose-600 underline" onClick={() => void environments.refetch()}>Tải lại</button> :
                   <select id="environment-select" value={selectedEnvironment?.id ?? ''} onChange={(event) => setEnvironmentId(event.target.value)} disabled={!environments.data?.length} className="input-premium input-sm !w-48">
-                    {!environments.data?.length && <option value="">{environments.isLoading ? 'Đang tải…' : 'Mặc định (localhost:3000)'}</option>}
+                    {!environments.data?.length && <option value="">{environments.isLoading ? 'Đang tải…' : 'Chưa có môi trường (cần tạo)'}</option>}
                     {(environments.data ?? []).map((environment) => <option key={environment.id} value={environment.id}>{environment.name}</option>)}
                   </select>}
               </div>
@@ -210,7 +220,12 @@ export default function DashboardLayout() {
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
             {projectId && !isViewer && (
-              <button onClick={() => createRun.mutate()} disabled={createRun.isPending} className="btn-success btn-sm sm:px-4 sm:py-2" title={`Chạy toàn bộ kịch bản trên môi trường ${selectedEnvironment?.name ?? 'mặc định'}`}>
+              <button
+                onClick={() => createRun.mutate()}
+                disabled={createRun.isPending || (!environments.isLoading && !selectedEnvironment)}
+                className="btn-success btn-sm sm:px-4 sm:py-2"
+                title={selectedEnvironment ? `Chạy toàn bộ kịch bản trên môi trường ${selectedEnvironment.name}` : 'Hãy vào Cài đặt dự án tạo Environment (BASE_URL) trước khi chạy'}
+              >
                 <Play className="h-3.5 w-3.5 fill-current" /><span className="hidden sm:inline">{createRun.isPending ? 'Đang khởi chạy…' : 'Chạy kiểm thử'}</span>
               </button>
             )}

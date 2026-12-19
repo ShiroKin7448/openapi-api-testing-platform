@@ -24,6 +24,12 @@ function runLabel(run: TestRunDto): string {
   return `#${run.id.slice(0, 8)} · ${formatDateTime(run.createdAt)} · ${run.status === 'COMPLETED' ? 'Hoàn tất' : run.status === 'FAILED' ? 'Thất bại' : run.status === 'RUNNING' ? 'Đang chạy' : 'Đã hủy'}`;
 }
 
+function isProblemCase(item: CaseDiffDto): boolean {
+  return item.change === 'NEW_FAILURE'
+    || item.change === 'STILL_FAILING'
+    || (item.change === 'ADDED' && Boolean(item.head) && item.head?.status !== 'PASSED');
+}
+
 export default function RunCompare() {
   const { projectId = '' } = useParams();
   const [params, setParams] = useSearchParams();
@@ -35,12 +41,14 @@ export default function RunCompare() {
   const runs = useQuery({ queryKey: queryKeys.projectRuns(projectId), queryFn: () => testrunsApi.list(projectId), enabled: Boolean(projectId) });
   const finishedRuns = useMemo(() => (runs.data ?? []).filter((run) => run.status !== 'CREATED'), [runs.data]);
 
-  // Default: compare the two most recent finished runs.
+  // Default: head = most recent finished run; base = most recent COMPLETED run before head.
   useEffect(() => {
     if ((base && head) || finishedRuns.length < 2) return;
+    const defaultHead = finishedRuns[0];
+    const completedBaseline = finishedRuns.find((run) => run.id !== defaultHead.id && run.status === 'COMPLETED') ?? finishedRuns[1];
     const next = new URLSearchParams(params);
-    next.set('base', finishedRuns[1].id);
-    next.set('head', finishedRuns[0].id);
+    next.set('base', completedBaseline.id);
+    next.set('head', defaultHead.id);
     setParams(next, { replace: true });
   }, [base, head, finishedRuns, params, setParams]);
 
@@ -54,9 +62,10 @@ export default function RunCompare() {
   const swap = () => { const next = new URLSearchParams(params); next.set('base', head); next.set('head', base); setParams(next); };
 
   const data = comparison.data;
+  const problemsCount = useMemo(() => (data?.cases ?? []).filter(isProblemCase).length, [data]);
   const visibleCases: CaseDiffDto[] = useMemo(() => {
     const all = data?.cases ?? [];
-    if (tab === 'problems') return all.filter((item) => item.change === 'NEW_FAILURE' || item.change === 'STILL_FAILING');
+    if (tab === 'problems') return all.filter(isProblemCase);
     if (tab === 'all') return all;
     return all.filter((item) => item.change === tab);
   }, [data, tab]);
@@ -126,7 +135,9 @@ export default function RunCompare() {
               {' · '}
               {data.counts.NEW_FAILURE > 0
                 ? `${data.counts.NEW_FAILURE} ca chuyển từ Đạt → Lỗi (cần xử lý hồi quy)`
-                : 'Không phát sinh lỗi hồi quy mới'}
+                : problemsCount > 0
+                  ? `${problemsCount} ca đang thất bại ở lượt B (gồm ca vẫn lỗi hoặc ca mới)`
+                  : 'Không phát sinh lỗi hồi quy mới'}
               {data.counts.FIXED > 0 ? ` · ${data.counts.FIXED} ca đã khắc phục` : ''}
             </span>
             <span className="text-slate-500 dark:text-slate-400">Ngưỡng cảnh báo độ trễ: &gt; {data.thresholdPercent}%</span>
@@ -141,7 +152,7 @@ export default function RunCompare() {
 
           <Card title="So sánh từng ca kiểm thử" subtitle="Các ca được ghép theo endpoint + tên kịch bản." bodyClassName="p-0">
             <div className="px-4"><Tabs<CaseTab> value={tab} onChange={setTab} tabs={[
-              { id: 'problems', label: 'Cần chú ý', count: data.counts.NEW_FAILURE + data.counts.STILL_FAILING },
+              { id: 'problems', label: 'Cần chú ý', count: problemsCount },
               { id: 'NEW_FAILURE', label: 'Lỗi mới', count: data.counts.NEW_FAILURE },
               { id: 'FIXED', label: 'Đã sửa', count: data.counts.FIXED },
               { id: 'all', label: 'Tất cả', count: data.cases.length },

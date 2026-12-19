@@ -102,7 +102,7 @@ function GeneralTab({ projectId, canManage }: { projectId: string; canManage: bo
           <form onSubmit={submitEnvironment} className="mt-5 grid gap-4 border-t border-slate-200 pt-5 dark:border-white/[0.08] md:grid-cols-2">
             <div className="md:col-span-2 text-sm font-semibold">{editingEnvironmentId ? 'Sửa môi trường' : 'Thêm môi trường mới'}</div>
             <label className="block"><span className="field-label">Tên môi trường</span><input required value={environmentName} onChange={(event) => setEnvironmentName(event.target.value)} placeholder="VD: Staging" className="input-premium" />
-              <span className="field-hint">Biến đặc biệt: <code>BASE_URL</code> (bắt buộc), <code>API_TOKEN</code> (tự gắn header Authorization: Bearer).</span>
+              <span className="field-hint">Biến đặc biệt: <code>BASE_URL</code> (bắt buộc), <code>API_TOKEN</code> (Authorization: Bearer), <code>LOGIN_EMAIL</code> / <code>LOGIN_PASSWORD</code> (cho endpoint /login), <code>FAIL_LEVEL</code> (mô phỏng lỗi).</span>
             </label>
             <label className="block md:row-span-2"><span className="field-label">Biến môi trường (mỗi dòng TEN=giatri)</span>
               <textarea required rows={5} value={variablesInput} onChange={(event) => setVariablesInput(event.target.value)} spellCheck={false} className="input-premium font-mono text-xs" />

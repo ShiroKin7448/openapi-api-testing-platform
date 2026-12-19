@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { TRIGGER_LABEL, formatDateTime, formatRelative, formatDuration } from '@/components/uiUtils';
 import { apiErrorCode, apiErrorMessage } from '@/api/errors';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -10,14 +11,31 @@ import JsonEditor from '@/components/JsonEditor';
 import ExportMenu from '@/components/ExportMenu';
 import OpenAPIImport from '@/components/OpenAPIImport';
 import NotificationChannels from '@/components/NotificationChannels';
+import TestCaseTable from '@/components/TestCaseTable';
+import RunCompare from '@/pages/RunCompare';
 import { reportsApi } from '@/api/reports.api';
 import { openapiApi } from '@/api/openapi.api';
 import { notificationsApi } from '@/api/notifications.api';
+import { testcasesApi } from '@/api/testcases.api';
+import { testrunsApi } from '@/api/testruns.api';
 
 vi.mock('@/api/reports.api', () => ({
   reportsApi: {
     download: vi.fn(),
     openHtml: vi.fn(),
+    compare: vi.fn(),
+  },
+}));
+
+vi.mock('@/api/testcases.api', () => ({
+  testcasesApi: {
+    bulkStatus: vi.fn().mockResolvedValue(undefined),
+  },
+}));
+
+vi.mock('@/api/testruns.api', () => ({
+  testrunsApi: {
+    list: vi.fn(),
   },
 }));
 
@@ -111,12 +129,15 @@ describe('Zustand stores', () => {
     expect(useAuthStore.getState().user).toBeNull();
   });
 
-  it('manages active workspace id', () => {
+  it('manages active workspace id and persisted per-project environment selection', () => {
     expect(useWorkspaceStore.getState().activeWorkspaceId).toBeNull();
     useWorkspaceStore.getState().setActiveWorkspace('ws-99');
     expect(useWorkspaceStore.getState().activeWorkspaceId).toBe('ws-99');
+    useWorkspaceStore.getState().setProjectEnvironment('proj-1', 'env-staging');
+    expect(useWorkspaceStore.getState().environmentByProject['proj-1']).toBe('env-staging');
     useWorkspaceStore.getState().reset();
     expect(useWorkspaceStore.getState().activeWorkspaceId).toBeNull();
+    expect(useWorkspaceStore.getState().environmentByProject).toEqual({});
   });
 });
 
@@ -325,5 +346,80 @@ describe('NotificationChannels component', () => {
       const checkboxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
       expect(checkboxes.some((box) => box.checked)).toBe(true);
     });
+  });
+});
+
+describe('TestCaseTable bulk filter and status actions', () => {
+  it('DEF-17: filters by NON_VALID / DELETE method, selects all filtered rows, and triggers bulk DISABLED', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const endpointsById = new Map([
+      ['ep-post', { method: 'POST', path: '/users' }],
+      ['ep-del', { method: 'DELETE', path: '/users/{id}' }],
+    ]);
+    const mockCases = [
+      { id: 'c1', endpointId: 'ep-post', name: 'Valid create user', type: 'VALID', status: 'READY', enabled: true, payload: {}, assertions: [], updatedAt: '2026-12-12T00:00:00.000Z' },
+      { id: 'c2', endpointId: 'ep-post', name: 'Negative missing email', type: 'NEGATIVE', status: 'READY', enabled: true, payload: {}, assertions: [], updatedAt: '2026-12-12T00:00:00.000Z' },
+      { id: 'c3', endpointId: 'ep-del', name: 'Valid delete user', type: 'VALID', status: 'READY', enabled: true, payload: {}, assertions: [], updatedAt: '2026-12-12T00:00:00.000Z' },
+    ];
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TestCaseTable projectId="proj-1" cases={mockCases as never[]} endpointsById={endpointsById} />
+      </QueryClientProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Sai & Biên/i }));
+    expect(screen.getByText('Negative missing email')).toBeInTheDocument();
+    expect(screen.queryByText('Valid create user')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Method DELETE/i }));
+    expect(screen.getByText('Valid delete user')).toBeInTheDocument();
+    expect(screen.queryByText('Negative missing email')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Chọn tất cả \(1\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Tạm tắt/i }));
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: /^Tạm tắt$/ })).toHaveLength(2);
+    });
+    const confirmButtons = screen.getAllByRole('button', { name: /^Tạm tắt$/ });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]);
+    await waitFor(() => {
+      expect(testcasesApi.bulkStatus).toHaveBeenCalledWith(['c3'], 'DISABLED');
+    });
+  });
+});
+
+describe('RunCompare baseline selection', () => {
+  it('DEF-16: prefers latest COMPLETED run as baseline A instead of an intermediate FAILED run', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.mocked(testrunsApi.list).mockResolvedValue([
+      { id: 'run-head-failed', projectId: 'proj-1', environmentId: 'env-1', status: 'FAILED', createdAt: '2026-12-12T03:00:00.000Z', startTime: null, endTime: null, triggerType: 'MANUAL', totalTests: 2 } as never,
+      { id: 'run-mid-failed', projectId: 'proj-1', environmentId: 'env-1', status: 'FAILED', createdAt: '2026-12-12T02:00:00.000Z', startTime: null, endTime: null, triggerType: 'MANUAL', totalTests: 2 } as never,
+      { id: 'run-base-completed', projectId: 'proj-1', environmentId: 'env-1', status: 'COMPLETED', createdAt: '2026-12-12T01:00:00.000Z', startTime: null, endTime: null, triggerType: 'MANUAL', totalTests: 2 } as never,
+    ]);
+    vi.mocked(reportsApi.compare).mockResolvedValue({
+      base: { id: 'run-base-completed', status: 'COMPLETED', triggerType: 'MANUAL', createdAt: '2026-12-12T01:00:00.000Z', startTime: null, summary: { passRate: 100, passed: 2, executed: 2, contractViolations: 0 } },
+      head: { id: 'run-head-failed', status: 'FAILED', triggerType: 'MANUAL', createdAt: '2026-12-12T03:00:00.000Z', startTime: null, summary: { passRate: 50, passed: 1, executed: 2, contractViolations: 1 } },
+      thresholdPercent: 20,
+      counts: { NEW_FAILURE: 0, FIXED: 0, STILL_FAILING: 0, STILL_PASSING: 1, ADDED: 1, REMOVED: 0, performanceRegressions: 0, performanceImprovements: 0 },
+      cases: [{ key: 'POST /orders::Valid', name: 'Valid order', method: 'POST', path: '/orders', type: 'VALID', change: 'ADDED', base: null, head: { status: 'FAILED', responseStatus: 500, executionTimeMs: 12 }, headErrors: ['HTTP 500'] }],
+      endpoints: [],
+    } as never);
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/projects/proj-1/runs/compare']}>
+          <Routes>
+            <Route path="/projects/:projectId/runs/compare" element={<RunCompare />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(reportsApi.compare).toHaveBeenCalledWith('proj-1', 'run-base-completed', 'run-head-failed', 20);
+    });
+    expect(await screen.findByText(/1 ca đang thất bại ở lượt B/i)).toBeInTheDocument();
+    expect(screen.getByText('Valid order')).toBeInTheDocument();
   });
 });
