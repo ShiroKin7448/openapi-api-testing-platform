@@ -291,10 +291,12 @@ jobs:
           echo "Staging health check failed!" >&2
           exit 1
       - name: Notify Alert Webhook on Deploy Failure
-        if: failure() && secrets.STAGING_ALERT_WEBHOOK != ''
+        if: failure()
         env:
           WEBHOOK_URL: ${{ secrets.STAGING_ALERT_WEBHOOK }}
         run: |
-          curl -fsS -H "Content-Type: application/json" \
-            -d "{\"content\":\"[ALERT] Deploy Staging failed on commit ${{ github.sha }} — https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}" \
-            "$WEBHOOK_URL" || true
+          if [ -n "$WEBHOOK_URL" ]; then
+            curl -fsS -H "Content-Type: application/json" \
+              -d "{\"content\":\"[ALERT] Deploy Staging failed on commit ${{ github.sha }} — https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}" \
+              "$WEBHOOK_URL" || true
+          fi

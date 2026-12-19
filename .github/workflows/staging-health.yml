@@ -20,11 +20,13 @@ jobs:
           echo "$BODY" | grep -q '"OK"'
 
       - name: Send Failure Alert Webhook
-        if: failure() && secrets.STAGING_ALERT_WEBHOOK != ''
+        if: failure()
         env:
           WEBHOOK_URL: ${{ secrets.STAGING_ALERT_WEBHOOK }}
           HEALTH_URL: ${{ vars.STAGING_HEALTH_URL }}
         run: |
-          curl -fsS -H "Content-Type: application/json" \
-            -d "{\"content\":\"[ALERT] Staging health check failed for $HEALTH_URL — https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}" \
-            "$WEBHOOK_URL" || true
+          if [ -n "$WEBHOOK_URL" ]; then
+            curl -fsS -H "Content-Type: application/json" \
+              -d "{\"content\":\"[ALERT] Staging health check failed for $HEALTH_URL — https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}" \
+              "$WEBHOOK_URL" || true
+          fi
