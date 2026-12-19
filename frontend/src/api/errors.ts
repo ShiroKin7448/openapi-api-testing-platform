@@ -10,6 +10,8 @@ const knownMessages: Record<string, string> = {
   PROJECT_NOT_FOUND: 'Không tìm thấy dự án.',
   TEST_RUN_NOT_FOUND: 'Không tìm thấy lượt chạy kiểm thử.',
   SPEC_NOT_FOUND: 'Dự án chưa có đặc tả OpenAPI nào được tải lên.',
+  MISSING_ENVIRONMENT: 'Dự án chưa có môi trường kiểm thử. Hãy vào Cài đặt dự án tạo Environment (BASE_URL) trước khi chạy.',
+  ENVIRONMENT_NOT_FOUND: 'Không tìm thấy môi trường kiểm thử trong dự án này.',
   NO_ENABLED_TEST_CASES: 'Không có kịch bản kiểm thử nào đang bật để chạy.',
   SCHEDULE_RUN_FAILED: 'Không thể khởi chạy lịch kiểm thử.',
   EMAIL_ALREADY_EXISTS: 'Email này đã được sử dụng. Hãy đăng nhập hoặc dùng email khác.',

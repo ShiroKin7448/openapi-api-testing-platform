@@ -1,5 +1,6 @@
 import { WorkerService } from '../services/worker.service';
 import { ResultCollectorService } from '../services/result-collector.service';
+import { ssrfHttpAgent, ssrfLoopbackHttpAgent } from '../services/ssrf-guard.service';
 import prisma from '../utils/prisma';
 import axios, { AxiosError } from 'axios';
 import { Job } from 'bullmq';
@@ -115,5 +116,57 @@ describe('WorkerService - Strict Retry Policy', () => {
     
     // Collector should NOT be called
     expect(worker['collector']?.processResult).not.toHaveBeenCalled();
+  });
+
+  it('DEF-17: interpolates {{VAR}} from Environment and injects LOGIN_EMAIL/LOGIN_PASSWORD for VALID login cases', async () => {
+    (prisma.testCase.findUnique as jest.Mock).mockResolvedValue({
+      id: 'tc-login',
+      type: 'VALID',
+      endpoint: { method: 'post', path: '/login', operationId: 'fixtureLogin', spec: { normalizedContent: { endpoints: [] } } },
+      expectedResponse: { statusCode: '200' },
+    });
+    (prisma.testRun.findUnique as jest.Mock).mockResolvedValue({
+      status: 'RUNNING',
+      environmentId: 'env-1',
+      environment: {
+        variables: {
+          BASE_URL: 'http://localhost:8080',
+          LOGIN_EMAIL: 'tester@example.test',
+          LOGIN_PASSWORD: 'fixture-password',
+          CUSTOM_HEADER: 'demo-header',
+        },
+      },
+    });
+    (axios as unknown as jest.Mock).mockResolvedValue({ status: 200, data: { accessToken: 'tok' }, headers: {} });
+    const job = createMockJob();
+    job.data.testCaseId = 'tc-login';
+    job.data.payload = { email: 'test@example.com', password: 'test_string_abcd' };
+    job.data.headers = { 'X-Custom': '{{CUSTOM_HEADER}}' };
+
+    await worker.processJob(job);
+
+    expect(axios).toHaveBeenCalledWith(expect.objectContaining({
+      data: { email: 'tester@example.test', password: 'fixture-password' },
+      headers: expect.objectContaining({ 'X-Custom': 'demo-header' }),
+    }));
+  });
+
+  it('DEF-18: uses guarded ssrfLoopbackHttpAgent when loopback allowed and strict ssrfHttpAgent when disallowed', async () => {
+    const prevAllow = process.env.ALLOW_LOOPBACK_TARGETS;
+    const prevE2e = process.env.E2E_ALLOW_LOOPBACK_TARGETS;
+    try {
+      process.env.ALLOW_LOOPBACK_TARGETS = 'false';
+      delete process.env.E2E_ALLOW_LOOPBACK_TARGETS;
+      (axios as unknown as jest.Mock).mockResolvedValue({ status: 200, data: {}, headers: {} });
+      await worker.processJob(createMockJob());
+      expect(axios).toHaveBeenLastCalledWith(expect.objectContaining({ httpAgent: ssrfHttpAgent }));
+
+      process.env.ALLOW_LOOPBACK_TARGETS = 'true';
+      await worker.processJob(createMockJob());
+      expect(axios).toHaveBeenLastCalledWith(expect.objectContaining({ httpAgent: ssrfLoopbackHttpAgent }));
+    } finally {
+      if (prevAllow === undefined) delete process.env.ALLOW_LOOPBACK_TARGETS; else process.env.ALLOW_LOOPBACK_TARGETS = prevAllow;
+      if (prevE2e === undefined) delete process.env.E2E_ALLOW_LOOPBACK_TARGETS; else process.env.E2E_ALLOW_LOOPBACK_TARGETS = prevE2e;
+    }
   });
 });

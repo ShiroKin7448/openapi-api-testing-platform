@@ -181,7 +181,14 @@ export class OpenApiCatalogService {
     await this.projectAccess(userId, projectId, [WorkspaceRole.OWNER, WorkspaceRole.ADMIN]);
     const imported = await this.parseSource(source);
     const graph: DependencyGraph = dependencyAnalyzer.analyze(imported.normalized);
-    const plan: ExecutionPlan = executionPlanner.planExecution(graph);
+    const plan: ExecutionPlan = executionPlanner.planExecution(
+      graph,
+      imported.normalized.endpoints.map((ep) => ({
+        nodeId: ep.operationId || `${ep.method.toUpperCase()} ${ep.path}`,
+        method: ep.method,
+        path: ep.path,
+      })),
+    );
     const content = jsonValue(imported.document);
     const normalizedContent = jsonValue(imported.normalized);
     const contentHash = createHash('sha256').update(canonicalJson(content)).digest('hex');
@@ -383,7 +390,14 @@ export class OpenApiCatalogService {
     }
 
     const graph: DependencyGraph = dependencyAnalyzer.analyze(normalizedDoc);
-    const plan: ExecutionPlan = executionPlanner.planExecution(graph);
+    const plan: ExecutionPlan = executionPlanner.planExecution(
+      graph,
+      spec.endpoints.map((ep) => ({
+        nodeId: ep.operationId || `${ep.method.toUpperCase()} ${ep.path}`,
+        method: ep.method,
+        path: ep.path,
+      })),
+    );
 
     const endpointFlows = spec.endpoints.map((ep) => {
       const nodeId = ep.operationId || `${ep.method.toUpperCase()} ${ep.path}`;

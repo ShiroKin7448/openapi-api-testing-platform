@@ -121,8 +121,8 @@ The backend container automatically executes `npx prisma migrate deploy` via [ba
 | `TRUST_PROXY` | Express `trust proxy` depth behind Nginx/load balancer | `1` in Docker Compose |
 | `CORS_ORIGIN` | Optional comma-separated CORS origin allowlist | Unset = allow all origins (dev convenience) |
 | `ENABLE_SAMPLE_API` | Auto-start deterministic fixture target API | `true` (`false` disables in strict prod) |
-| `ALLOW_LOOPBACK_TARGETS` | Allow worker requests to `localhost`/`127.0.0.1`/`::1` | `true` (`false` blocks loopback in hardened prod) |
-| `SAMPLE_API_PORT` | Port for deterministic fixture target API | `8080` (bound to `127.0.0.1`) |
+| `ALLOW_LOOPBACK_TARGETS` | Allow worker requests to `localhost`/`127.0.0.1`/`::1` (via `ssrfLoopbackAgent` still blocking LAN/metadata CIDRs) | Defaults `true` in `development`/`test`, fail-closed `false` in `production` unless set `'true'` |
+| `SAMPLE_API_PORT` | Port for deterministic fixture target API (`127.0.0.1`) | `8080` inside backend (set e.g. `8091` if running local dev backend alongside host Docker proxy on `:8080`) |
 | `WORKER_CONCURRENCY` | Maximum concurrent BullMQ jobs per worker | `5` |
 | `WORKER_REQUEST_TIMEOUT_MS` | Target HTTP request timeout (ms) | `5000` |
 | `QUEUE_OPERATION_TIMEOUT_MS` | Redis/BullMQ queue operation timeout (ms) | `5000` |

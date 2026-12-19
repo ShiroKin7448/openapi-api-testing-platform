@@ -1,15 +1,5 @@
 import { NormalizedOpenAPIDocument, DependencyGraph, DependencyEdge } from '@shared/types';
-
-function extractResource(path: string): string {
-  const segments = path.split('/').filter(Boolean);
-  for (let i = 0; i < segments.length; i++) {
-    if (segments[i].startsWith('{')) {
-      if (i > 0) return segments[i - 1].toLowerCase().replace(/s$/, '');
-    }
-  }
-  const last = segments[segments.length - 1];
-  return last ? last.toLowerCase().replace(/s$/, '') : '';
-}
+import { extractResourceKey } from './execution-planner.service';
 
 export class DependencyAnalyzerService {
   /**
@@ -24,13 +14,13 @@ export class DependencyAnalyzerService {
     // producers[propName] = [fromId1, fromId2, ...]
     const producers: Record<string, string[]> = {};
     // Each node's own resource, keyed by node id — computed once from its real path, since the node id
-    // itself may be an operationId (e.g. "createUser") that extractResource cannot parse as a path.
+    // itself may be an operationId (e.g. "createUser") that extractResourceKey cannot parse as a path.
     const nodeResource: Record<string, string> = {};
 
     document.endpoints.forEach(endpoint => {
       const id = endpoint.operationId || `${endpoint.method.toUpperCase()} ${endpoint.path}`;
       nodes.push(id);
-      const ownResource = extractResource(endpoint.path);
+      const ownResource = extractResourceKey(endpoint.path);
       nodeResource[id] = ownResource;
 
       // Identifier aliases this endpoint already "consumes" as a reference to an EXISTING resource
@@ -74,7 +64,7 @@ export class DependencyAnalyzerService {
 
     document.endpoints.forEach(endpoint => {
       const toId = endpoint.operationId || `${endpoint.method.toUpperCase()} ${endpoint.path}`;
-      const toResource = extractResource(endpoint.path);
+      const toResource = extractResourceKey(endpoint.path);
 
       const addEdge = (fromId: string, prop: string, fieldName: string, confidence: 'HIGH' | 'MEDIUM', sourceLabel: string) => {
         if (fromId === toId) return; // Prevent self-dependency

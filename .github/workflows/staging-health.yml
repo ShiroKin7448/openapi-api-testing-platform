@@ -1,0 +1,32 @@
+name: Staging Health Monitor
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+jobs:
+  check-staging-health:
+    name: Monitor Staging /health
+    if: vars.STAGING_HEALTH_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify Staging HTTP 200 & JSON OK
+        env:
+          HEALTH_URL: ${{ vars.STAGING_HEALTH_URL }}
+        run: |
+          BODY="$(curl -fsS --max-time 15 "$HEALTH_URL")"
+          echo "Response: $BODY"
+          echo "$BODY" | grep -q '"OK"'
+
+      - name: Send Failure Alert Webhook
+        if: failure()
+        env:
+          WEBHOOK_URL: ${{ secrets.STAGING_ALERT_WEBHOOK }}
+          HEALTH_URL: ${{ vars.STAGING_HEALTH_URL }}
+        run: |
+          if [ -n "$WEBHOOK_URL" ]; then
+            curl -fsS -H "Content-Type: application/json" \
+              -d "{\"content\":\"[ALERT] Staging health check failed for $HEALTH_URL — https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}" \
+              "$WEBHOOK_URL" || true
+          fi

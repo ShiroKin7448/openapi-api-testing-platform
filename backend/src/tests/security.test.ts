@@ -1,5 +1,5 @@
 import { CryptoService } from '../services/crypto.service';
-import { areResolvedAddressesSafe, isRestrictedIP } from '../services/ssrf-guard.service';
+import { areResolvedAddressesSafe, isLoopbackIP, isRestrictedIP } from '../services/ssrf-guard.service';
 import { AppError } from '../utils/AppError';
 import crypto from 'crypto';
 
@@ -82,6 +82,20 @@ describe('Security Infrastructure', () => {
       expect(areResolvedAddressesSafe(['8.8.8.8', '127.0.0.1'])).toBe(false);
       expect(areResolvedAddressesSafe(['2606:4700:4700::1111', 'fe80::1'])).toBe(false);
       expect(areResolvedAddressesSafe([])).toBe(false);
+    });
+
+    it('DEF-18: distinguishes loopback from LAN/metadata IPs when allowLoopback is enabled', () => {
+      expect(isLoopbackIP('127.0.0.1')).toBe(true);
+      expect(isLoopbackIP('::1')).toBe(true);
+      expect(isLoopbackIP('::ffff:127.0.0.1')).toBe(true);
+      expect(isLoopbackIP('169.254.169.254')).toBe(false);
+      expect(isLoopbackIP('10.0.0.1')).toBe(false);
+
+      expect(areResolvedAddressesSafe(['127.0.0.1'], false)).toBe(false);
+      expect(areResolvedAddressesSafe(['127.0.0.1'], true)).toBe(true);
+      expect(areResolvedAddressesSafe(['::1'], true)).toBe(true);
+      expect(areResolvedAddressesSafe(['127.0.0.1', '169.254.169.254'], true)).toBe(false);
+      expect(areResolvedAddressesSafe(['10.0.0.5'], true)).toBe(false);
     });
   });
 });

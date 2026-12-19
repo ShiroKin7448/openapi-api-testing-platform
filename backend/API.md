@@ -32,7 +32,7 @@ Passwords are 8–128 characters (max 72 UTF-8 bytes for bcrypt). Email addresse
 
 ## Workspaces, Members & Audit Log
 
-Workspace roles: `OWNER`, `ADMIN`, `TESTER`, `DEVELOPER`, `VIEWER`.
+Workspace roles: `OWNER`, `ADMIN`, `TESTER`, `DEVELOPER`, `VIEWER` (`Workspace member` / `Project member` = any of the 5 roles; `Project writer` = `OWNER` / `ADMIN` / `TESTER`). Environment variables also support `{{VAR}}` interpolation in requests and optional `LOGIN_EMAIL` / `LOGIN_PASSWORD` for `VALID` login endpoints. Note: `SAMPLE_API_PORT` defaults to `8080` inside the backend (set a custom port e.g. `8091` if running alongside Docker host proxy on `:8080`).
 
 | Method / URL | Auth / Role | Request | Success | Errors |
 | --- | --- | --- | --- | --- |
@@ -113,7 +113,7 @@ Accepts multipart `file` (`.json`, `.yaml`, `.yml`, max 5 MiB) or raw JSON/YAML 
 
 | Method / URL | Auth / Role | Request | Success | Errors |
 | --- | --- | --- | --- | --- |
-| `POST /projects/:projectId/test-runs` | `OWNER` / `ADMIN` / `TESTER` / `DEVELOPER` | `{ "environmentId"?: "<uuid>", "testCaseIds"?: ["<uuid>"] }` | `201`; `{ runId, status: "RUNNING", totalTests }` | `400`; `403`; `404`; `422` `NO_ENABLED_TEST_CASES`, `EXECUTION_PLAN_CYCLE`; `503` queue error |
+| `POST /projects/:projectId/test-runs` | `OWNER` / `ADMIN` / `TESTER` / `DEVELOPER` | `{ "environmentId"?: "<uuid>", "testCaseIds"?: ["<uuid>"] }` | `201`; `{ runId, status: "RUNNING", totalTests }` | `400`; `403`; `404`; `422` `MISSING_ENVIRONMENT`, `NO_ENABLED_TEST_CASES`, `EXECUTION_PLAN_CYCLE`; `503` queue error |
 | `GET /projects/:projectId/test-runs` | Project member | — | `200`; run list | `403`; `404` |
 | `GET /projects/:projectId/queue-status` | `OWNER` / `ADMIN` / `TESTER` | — | `200`; BullMQ active/waiting/completed/failed counts | `403`; `404` |
 | `GET /test-runs/:testRunId` | Project member | — | `200`; run summary, counts, progress & timings | `403`; `404` `TEST_RUN_NOT_FOUND` |

@@ -109,6 +109,21 @@ describe('Test Data Generation', () => {
       expect(exclusive).toBeLessThan(8);
       expect((multiple as number) % 0.2).toBeCloseTo(0, 8);
     });
+
+    it('DEF-17: honors valid default/example values on primitive schemas and falls back if invalid', () => {
+      const result = asRecord(dataGen.generateFromSchema({
+        type: 'object',
+        required: ['email', 'password', 'invalidPort'],
+        properties: {
+          email: { type: 'string', format: 'email', example: 'tester@example.test' },
+          password: { type: 'string', minLength: 8, default: 'fixture-password' },
+          invalidPort: { type: 'integer', minimum: 1000, maximum: 9999, example: 80 },
+        },
+      }));
+      expect(result.email).toBe('tester@example.test');
+      expect(result.password).toBe('fixture-password');
+      expect(Number(result.invalidPort)).toBeGreaterThanOrEqual(1000);
+    });
   });
 
   describe('NegativeGeneratorService', () => {

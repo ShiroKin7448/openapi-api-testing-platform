@@ -109,7 +109,7 @@ export const executeRun = async (
   try {
     const workspaceId = await authorize(userId, projectId);
 
-    // Resolve environment: if environmentId is provided, it must belong to this project
+    // Resolve environment: explicit ID must belong to this project; otherwise require an existing project environment
     let envId = environmentId;
     if (envId) {
       const environment = await db.environment.findFirst({ where: { id: envId, projectId }, select: { id: true } });
@@ -117,20 +117,11 @@ export const executeRun = async (
         throw new AppError('Environment not found in this project', 404, true, 'ENVIRONMENT_NOT_FOUND');
       }
     } else {
-      let environment = await db.environment.findFirst({ where: { projectId }, select: { id: true } });
-      if (!environment && typeof db.environment.create === 'function') {
-        const createdEnv = await db.environment.create({
-          data: {
-            name: 'Môi trường mặc định (Localhost:3000)',
-            projectId,
-            variables: { BASE_URL: 'http://localhost:3000' }
-          }
-        });
-        environment = { id: createdEnv.id };
+      const environment = await db.environment.findFirst({ where: { projectId }, select: { id: true } });
+      if (!environment) {
+        throw new AppError('Dự án chưa có môi trường kiểm thử. Hãy tạo Environment với BASE_URL trước khi chạy.', 422, true, 'MISSING_ENVIRONMENT');
       }
-      if (environment) {
-        envId = environment.id;
-      }
+      envId = environment.id;
     }
 
     // Auto-unstick previous stuck runs so project is never blocked
@@ -199,9 +190,15 @@ export const executeRun = async (
     const endpointRows = latestSpec.endpoints;
     const endpointByNode = new Map(endpointRows.map((endpoint) => [endpoint.operationId || `${endpoint.method.toUpperCase()} ${endpoint.path}`, endpoint.id]));
     const executableEndpointIds = new Set(cases.map((testCase) => testCase.endpointId));
-    const nodes = [...executableEndpointIds].map((endpointId) => endpointRows.find((endpoint) => endpoint.id === endpointId))
-      .filter((endpoint): endpoint is NonNullable<typeof endpoint> => endpoint !== undefined)
-      .map((endpoint) => endpoint.operationId || `${endpoint.method.toUpperCase()} ${endpoint.path}`);
+    const executableEndpoints = [...executableEndpointIds]
+      .map((endpointId) => endpointRows.find((endpoint) => endpoint.id === endpointId))
+      .filter((endpoint): endpoint is NonNullable<typeof endpoint> => endpoint !== undefined);
+    const endpointMeta = executableEndpoints.map((endpoint) => ({
+      nodeId: endpoint.operationId || `${endpoint.method.toUpperCase()} ${endpoint.path}`,
+      method: endpoint.method,
+      path: endpoint.path,
+    }));
+    const nodes = endpointMeta.map((item) => item.nodeId);
     const nodeSet = new Set(nodes);
     const edges = cases.flatMap((testCase) => {
       const endpoint = endpointRows.find((item) => item.id === testCase.endpointId);
@@ -211,7 +208,7 @@ export const executeRun = async (
         .filter((source) => nodeSet.has(source) && source !== target)
         .map((source) => ({ from: source, to: target, source: 'Test case context binding', confidence: 'HIGH' as const }));
     });
-    const plan = planner.planExecution({ nodes, edges });
+    const plan = planner.planExecution({ nodes, edges }, endpointMeta);
     if (plan.cyclicComponents.length) {
       const reason = `Execution plan contains a dependency cycle: ${plan.cyclicComponents.map((cycle) => cycle.nodes.join(', ')).join('; ')}`;
       await db.testRun.update({ where: { id: run.id }, data: { status: 'FAILED', endTime: new Date(), failureReason: reason } });

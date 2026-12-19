@@ -237,6 +237,11 @@ export default function TestBuilder() {
                           <div>
                             <p className="text-sm font-semibold">Request body (JSON)</p>
                             <p className="text-xs text-slate-500">{TYPE_META[activeCase.type]?.label ?? activeCase.type}{activeCase.mutation?.target ? ` · trường bị thay đổi: ${activeCase.mutation.target}` : ''}{activeCase.datasetId ? ' · có thể dùng biến {{cột}} từ bộ dữ liệu' : ''}</p>
+                            {activeCase.type === 'VALID' && /\/(?:auth\/)?login$/i.test(selectedEndpoint?.path ?? '') && (
+                              <p className="mt-1 text-[11px] text-primary-600 dark:text-primary-400">
+                                Mẹo: Khai báo <code>LOGIN_EMAIL</code> / <code>LOGIN_PASSWORD</code> trong Environment hoặc điền trực tiếp <code>{'{{LOGIN_EMAIL}}'}</code> để ca đăng nhập luôn khớp tài khoản đích.
+                              </p>
+                            )}
                           </div>
                           {canEdit && (
                             <div className="flex items-center gap-2">

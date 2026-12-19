@@ -141,7 +141,7 @@ export default function ProjectOverview() {
       }} />}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Stat icon={<Code2 className="w-4 h-4" />} label="Endpoint" value={endpointsLoading ? '…' : String(endpoints.length)} detail={`${specs.data?.length ?? 0} tài liệu đang dùng`} />
-        <Stat icon={<Sparkles className="w-4 h-4" />} label="Kịch bản kiểm thử" value={cases.isLoading ? '…' : String(cases.data?.length ?? 0)} detail={`${cases.data?.filter((item) => item.enabled).length ?? 0} đang bật`} />
+        <Stat icon={<Sparkles className="w-4 h-4" />} label="Kịch bản kiểm thử" value={cases.isLoading ? '…' : String(cases.data?.length ?? 0)} detail={`${cases.data?.filter((item) => (item.status || (item.enabled ? 'READY' : 'DISABLED')) === 'READY').length ?? 0} sẵn sàng`} />
         <Stat icon={<ShieldCheck className="w-4 h-4" />} label="Đạt ở lượt gần nhất" value={latestRunDetails.isLoading ? '…' : String(passed)} detail={`${failed} ca không đạt`} />
         <Stat icon={<Play className="w-4 h-4" />} label="Số lượt chạy" value={runs.isLoading ? '…' : String(runs.data?.length ?? 0)} detail={latestRun ? `Gần nhất: ${({ COMPLETED: 'Hoàn tất', FAILED: 'Thất bại', RUNNING: 'Đang chạy', CANCELLED: 'Đã hủy', CREATED: 'Mới tạo' } as Record<string, string>)[latestRun.status] ?? latestRun.status}` : 'Chưa chạy lần nào'} />
       </div>
