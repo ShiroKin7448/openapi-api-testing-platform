@@ -125,4 +125,14 @@ describe('Test run REST API', () => {
     expect(failed.status).toBe(422);
     expect(runRecord).toMatchObject({ status: 'FAILED', failureReason: expect.stringContaining('cycle') });
   });
+
+  it('DEF-14: rejects run creation with 422 MISSING_ENVIRONMENT instead of auto-creating localhost:3000 fallback', async () => {
+    method('environment', 'findFirst').mockResolvedValueOnce(null);
+    const response = await request(`/api/projects/${projectId}/test-runs`, json({}));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      success: false,
+      error: { code: 'MISSING_ENVIRONMENT' },
+    });
+  });
 });

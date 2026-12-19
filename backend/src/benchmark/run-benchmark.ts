@@ -57,7 +57,14 @@ async function generatePipeline(yamlText: string) {
   const document = await new OpenAPIImportService().importAndValidate(yamlText);
   const normalized = new OpenAPINormalizerService().normalize(document) as NormalizedOpenAPIDocument;
   const graph = new DependencyAnalyzerService().analyze(normalized);
-  const plan = new ExecutionPlannerService().planExecution(graph);
+  const plan = new ExecutionPlannerService().planExecution(
+    graph,
+    normalized.endpoints.map((endpoint) => ({
+      nodeId: nodeId(endpoint),
+      method: endpoint.method,
+      path: endpoint.path,
+    })),
+  );
   const service = new TestCaseService();
   const cases: Array<CaseRow & { dto: Awaited<ReturnType<InstanceType<typeof TestCaseService>['generateForEndpoint']>>[number]; endpoint_: NormalizedEndpoint }> = [];
   for (const endpoint of normalized.endpoints) {

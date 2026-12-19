@@ -1,10 +1,8 @@
 import { Worker, Job } from 'bullmq';
 import Redis from 'ioredis';
 import axios, { AxiosError } from 'axios';
-import http from 'http';
-import https from 'https';
 import { NormalizedEndpoint, NormalizedResponse, TestExecutionJob } from '@shared/types';
-import { ssrfHttpAgent, ssrfHttpsAgent } from './ssrf-guard.service';
+import { ssrfHttpAgent, ssrfHttpsAgent, ssrfLoopbackHttpAgent, ssrfLoopbackHttpsAgent } from './ssrf-guard.service';
 import { cryptoService } from './crypto.service';
 import { ExecutedResponse, IterationOutcome, ResultCollectorService } from './result-collector.service';
 import { parseAssertions } from './assertion.service';
@@ -83,10 +81,24 @@ export class WorkerService {
       ? String(expectedResponse.statusCode) : '200';
     const contextNodeId = testCase.endpoint.operationId ?? `${testCase.endpoint.method.toUpperCase()} ${testCase.endpoint.path}`;
     const collector = this.collector ??= new ResultCollectorService();
+    const isValidLoginCase = (testCase as unknown as { type?: string }).type === 'VALID'
+      && /\/(?:auth\/)?login$/i.test(testCase.endpoint.path);
+    const applyEnv = (request: PreparedRequest, rowOverride?: DatasetRow): PreparedRequest => {
+      const mergedVars: DatasetRow = rowOverride ? { ...variables, ...rowOverride } : variables;
+      const interpolated = applyDatasetRow(request, mergedVars);
+      if (!isValidLoginCase) return interpolated;
+      return { ...interpolated, payload: applyLoginEnvCredentials(interpolated.payload, variables) };
+    };
 
     if (datasetRows.length === 0) {
-      const response = await this.sendRequest(target, testJob);
-      await collector.processResult({ ...testJob, contextNodeId }, response, expectedStatus, endpointResponses, { assertions });
+      const prepared = applyEnv({
+        payload: testJob.payload,
+        pathParams: testJob.pathParams,
+        queryParams: testJob.queryParams,
+        headers: testJob.headers,
+      });
+      const response = await this.sendRequest(target, prepared);
+      await collector.processResult({ ...testJob, ...prepared, headers: prepared.headers as Record<string, unknown>, contextNodeId }, response, expectedStatus, endpointResponses, { assertions });
       return;
     }
 
@@ -97,12 +109,12 @@ export class WorkerService {
       while (cursor < datasetRows.length) {
         const index = cursor; cursor += 1;
         const row: DatasetRow = datasetRows[index];
-        const request: PreparedRequest = {
-          payload: applyDatasetRow(testJob.payload, row),
-          pathParams: applyDatasetRow(testJob.pathParams, row),
-          queryParams: applyDatasetRow(testJob.queryParams, row),
-          headers: applyDatasetRow(testJob.headers, row),
-        };
+        const request = applyEnv({
+          payload: testJob.payload,
+          pathParams: testJob.pathParams,
+          queryParams: testJob.queryParams,
+          headers: testJob.headers,
+        }, row);
         let response: ExecutedResponse;
         try {
           response = await this.sendRequest(target, request);
@@ -164,8 +176,8 @@ export class WorkerService {
       headers['x-fail-level'] = target.variables.FAIL_LEVEL;
     }
 
-    const allowLoopback = process.env.ALLOW_LOOPBACK_TARGETS !== 'false' || process.env.NODE_ENV === 'test';
-    const targetIsLoopback = allowLoopback && ['localhost', '127.0.0.1', '::1'].includes(requestUrl.hostname);
+    const loopbackAllowed = isLoopbackTargetAllowed();
+    const targetIsLoopback = loopbackAllowed && ['localhost', '127.0.0.1', '::1'].includes(requestUrl.hostname.toLowerCase());
     const parsedTimeout = Number(process.env.WORKER_REQUEST_TIMEOUT_MS ?? 5000);
     const timeout = Number.isInteger(parsedTimeout) && parsedTimeout > 0 ? parsedTimeout : 5000;
 
@@ -180,8 +192,8 @@ export class WorkerService {
         data: request.payload,
         headers,
         timeout,
-        httpAgent: targetIsLoopback ? new http.Agent() : ssrfHttpAgent,
-        httpsAgent: targetIsLoopback ? new https.Agent() : ssrfHttpsAgent,
+        httpAgent: targetIsLoopback ? ssrfLoopbackHttpAgent : ssrfHttpAgent,
+        httpsAgent: targetIsLoopback ? ssrfLoopbackHttpsAgent : ssrfHttpsAgent,
         maxRedirects: 0,
       });
       responseStatus = axiosResponse.status;
@@ -203,6 +215,31 @@ export class WorkerService {
     return { status: responseStatus, data: responseData, headers: responseHeaders, executionTimeMs: Math.max(1, Date.now() - startTime) };
 
   }
+}
+
+function isLoopbackTargetAllowed(): boolean {
+  if (process.env.ALLOW_LOOPBACK_TARGETS === 'false' && process.env.E2E_ALLOW_LOOPBACK_TARGETS !== 'true') {
+    return false;
+  }
+  if (process.env.ALLOW_LOOPBACK_TARGETS === 'true' || process.env.E2E_ALLOW_LOOPBACK_TARGETS === 'true') {
+    return true;
+  }
+  return process.env.NODE_ENV === 'test' || process.env.NODE_ENV === 'development';
+}
+
+function applyLoginEnvCredentials(payload: unknown, variables: Record<string, string>): unknown {
+  const email = variables.LOGIN_EMAIL || variables.AUTH_EMAIL;
+  const password = variables.LOGIN_PASSWORD || variables.AUTH_PASSWORD;
+  if (!email && !password) return payload;
+  const record = jsonRecord(payload);
+  const next: Record<string, unknown> = { ...record };
+  if (email && (next.email === undefined || next.email === 'test@example.com')) {
+    next.email = email;
+  }
+  if (password && (next.password === undefined || (typeof next.password === 'string' && next.password.startsWith('test_string_')))) {
+    next.password = password;
+  }
+  return next;
 }
 
 function jsonRecord(value: unknown): Record<string, unknown> {

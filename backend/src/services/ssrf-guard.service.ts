@@ -68,45 +68,68 @@ function ipv6Words(address: string): number[] | undefined {
   return tokens.map((token) => Number.parseInt(token, 16));
 }
 
-export function areResolvedAddressesSafe(addresses: string[]): boolean {
-  return addresses.length > 0 && addresses.every((address) => !isRestrictedIP(address));
+/**
+ * Returns true if the parsed IPv4/IPv6 literal is a loopback address (127.0.0.0/8, ::1, ::ffff:127.0.0.0/8).
+ */
+export function isLoopbackIP(ip: string): boolean {
+  const family = isIP(ip);
+  if (family === 4) return ip.split('.')[0] === '127';
+  if (family !== 6) return false;
+  const words = ipv6Words(ip);
+  if (!words) return false;
+  const allZeroPrefix = words.slice(0, 7).every((word) => word === 0);
+  if (allZeroPrefix && words[7] === 1) return true;
+  if (words.slice(0, 5).every((word) => word === 0) && words[5] === 0xffff) {
+    return (words[6] >> 8) === 127;
+  }
+  return false;
+}
+
+export function areResolvedAddressesSafe(addresses: string[], allowLoopback = false): boolean {
+  return addresses.length > 0 && addresses.every((address) => !isRestrictedIP(address) || (allowLoopback && isLoopbackIP(address)));
 }
 
 /**
- * Custom DNS Lookup function to prevent TOCTOU DNS Rebinding attacks.
- * It resolves the hostname, immediately validates the IP against SSRF rules,
- * and passes the validated IP back to the socket to connect to directly.
+ * Creates a DNS Lookup override preventing TOCTOU DNS rebinding to restricted/private/metadata CIDRs.
  */
-export function secureDnsLookup(
-  hostname: string,
-  options: dns.LookupOptions,
-  callback: (err: NodeJS.ErrnoException | null, address: string | dns.LookupAddress[], family: number) => void
-) {
-  dns.lookup(hostname, options, (err, address, family) => {
-    if (err) {
-      return callback(err, address, family);
-    }
+export function createSecureDnsLookup(allowLoopback = false) {
+  return function dnsLookupGuard(
+    hostname: string,
+    options: dns.LookupOptions,
+    callback: (err: NodeJS.ErrnoException | null, address: string | dns.LookupAddress[], family: number) => void,
+  ) {
+    dns.lookup(hostname, options, (err, address, family) => {
+      if (err) {
+        return callback(err, address, family);
+      }
 
-    const resolvedAddresses = typeof address === 'string' ? [address] : address.map((entry) => entry.address);
-    if (!areResolvedAddressesSafe(resolvedAddresses)) {
-      return callback(new SSRFError('SSRF blocked a hostname resolving to a restricted IP address.'), '', 0);
-    }
+      const resolvedAddresses = typeof address === 'string' ? [address] : address.map((entry) => entry.address);
+      if (!areResolvedAddressesSafe(resolvedAddresses, allowLoopback)) {
+        return callback(new SSRFError('SSRF blocked a hostname resolving to a restricted IP address.'), '', 0);
+      }
 
-    // Pass the safe IP to the socket
-    callback(null, address, family);
-  });
+      // Pass the validated IP to the socket
+      callback(null, address, family);
+    });
+  };
 }
 
-/**
- * HTTP Agent with secure SSRF DNS lookup override.
- */
+export const secureDnsLookup = createSecureDnsLookup(false);
+
+/** HTTP/HTTPS Agents enforcing strict SSRF protection (blocks loopback, LAN, and cloud metadata IPs). */
 export const ssrfHttpAgent = new http.Agent({
   lookup: secureDnsLookup as unknown as typeof dns.lookup
 });
 
-/**
- * HTTPS Agent with secure SSRF DNS lookup override.
- */
 export const ssrfHttpsAgent = new https.Agent({
   lookup: secureDnsLookup as unknown as typeof dns.lookup
+});
+
+/** HTTP/HTTPS Agents allowing explicit loopback targets while still blocking LAN and cloud metadata CIDRs. */
+export const ssrfLoopbackHttpAgent = new http.Agent({
+  lookup: createSecureDnsLookup(true) as unknown as typeof dns.lookup
+});
+
+export const ssrfLoopbackHttpsAgent = new https.Agent({
+  lookup: createSecureDnsLookup(true) as unknown as typeof dns.lookup
 });

@@ -97,6 +97,14 @@ export class DataGeneratorService {
   }
 
   private generatePrimitive(type: string, schema: SchemaRecord): JsonValue {
+    const fallbackExample = schema.default !== undefined ? schema.default : schema.example;
+    if (
+      fallbackExample !== undefined
+      && (typeof fallbackExample === 'string' || typeof fallbackExample === 'number' || typeof fallbackExample === 'boolean' || fallbackExample === null)
+    ) {
+      const validate = this.ajv.compile(toJsonSchema(schema) as AnySchema);
+      if (validate(fallbackExample)) return fallbackExample;
+    }
     if (type === 'string') return this.generateString(schema);
     if (type === 'integer' || type === 'number') return this.generateNumber(type, schema);
     if (type === 'boolean') return true;

@@ -212,7 +212,12 @@ export class TestCaseService {
       data.dataset = updates.datasetId ? { connect: { id: updates.datasetId } } : { disconnect: true };
     }
     if (updates.enabled !== undefined) (data as Prisma.TestCaseUpdateInput & { enabled: boolean }).enabled = updates.enabled;
-    if (updates.status !== undefined) data.status = updates.status as TestCaseStatus;
+    if (updates.status !== undefined) {
+      data.status = updates.status as TestCaseStatus;
+      if (updates.enabled === undefined) {
+        (data as Prisma.TestCaseUpdateInput & { enabled: boolean }).enabled = updates.status === 'READY';
+      }
+    }
     return testCaseDto(await prisma.testCase.update({ where: { id }, data }));
   }
 
@@ -247,7 +252,13 @@ export class TestCaseService {
   async bulkUpdateStatus(ids: string[], status: string, userId: string): Promise<void> {
     await prisma.testCase.updateMany({
       where: { id: { in: ids } },
-      data: { status: status as TestCaseStatus, modifiedBy: userId, modifiedAt: new Date(), version: { increment: 1 } },
+      data: {
+        status: status as TestCaseStatus,
+        enabled: status === 'READY',
+        modifiedBy: userId,
+        modifiedAt: new Date(),
+        version: { increment: 1 },
+      },
     });
   }
 
@@ -261,7 +272,10 @@ export class TestCaseService {
     if (updates.pathParams !== undefined) data.pathParams = inputJson(updates.pathParams);
     if (updates.headers !== undefined) data.headers = inputJson(updates.headers);
     if (updates.expectedResponse !== undefined) data.expectedResponse = inputJson(updates.expectedResponse);
-    if (updates.status !== undefined) data.status = updates.status as TestCaseStatus;
+    if (updates.status !== undefined) {
+      data.status = updates.status as TestCaseStatus;
+      (data as Prisma.TestCaseUpdateInput & { enabled: boolean }).enabled = updates.status === 'READY';
+    }
     return testCaseDto(await prisma.testCase.update({ where: { id }, data }));
   }
 }

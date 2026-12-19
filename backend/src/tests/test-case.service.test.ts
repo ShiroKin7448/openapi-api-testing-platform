@@ -10,6 +10,7 @@ jest.mock('../utils/prisma', () => ({
         findMany: jest.fn(),
         findUnique: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
       delete: jest.fn(),
     },
   },
@@ -209,6 +210,12 @@ describe('TestCaseService', () => {
       const updated = await service.update('tc-1', { payload: { changed: true }, enabled: false });
       expect(updated.enabled).toBe(false);
       expect(updated.payload).toEqual({ changed: true });
+
+      (prisma.testCase.updateMany as jest.Mock).mockResolvedValue({ count: 2 });
+      await service.bulkUpdateStatus(['tc-1', 'tc-2'], 'DISABLED', 'user-1');
+      expect(prisma.testCase.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ status: 'DISABLED', enabled: false }),
+      }));
     });
   });
 });

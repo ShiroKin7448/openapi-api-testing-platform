@@ -74,4 +74,30 @@ describe('ExecutionPlannerService', () => {
     expect(plan.levels).toEqual([['A', 'B', 'C']]);
     expect(plan.cyclicComponents.length).toBe(0);
   });
+
+  it('DEF-12: schedules DELETE endpoints after non-DELETE operations on the same resource or parent producer', () => {
+    const graph: DependencyGraph = {
+      nodes: ['createUser', 'getUser', 'patchUser', 'createOrder', 'deleteUser'],
+      edges: [
+        { from: 'createUser', to: 'getUser', source: 'Parameter match: id', confidence: 'HIGH' },
+        { from: 'createUser', to: 'patchUser', source: 'Parameter match: id', confidence: 'HIGH' },
+        { from: 'createUser', to: 'createOrder', source: 'Parameter match: userId', confidence: 'HIGH' },
+        { from: 'createUser', to: 'deleteUser', source: 'Parameter match: id', confidence: 'HIGH' },
+      ],
+    };
+
+    const plan = planner.planExecution(graph, [
+      { nodeId: 'createUser', method: 'POST', path: '/users' },
+      { nodeId: 'getUser', method: 'GET', path: '/users/{id}' },
+      { nodeId: 'patchUser', method: 'PATCH', path: '/users/{id}' },
+      { nodeId: 'createOrder', method: 'POST', path: '/orders' },
+      { nodeId: 'deleteUser', method: 'DELETE', path: '/users/{id}' },
+    ]);
+
+    expect(plan.cyclicComponents).toEqual([]);
+    expect(plan.levels[0]).toEqual(['createUser']);
+    expect(plan.levels[1]).toEqual(expect.arrayContaining(['getUser', 'patchUser', 'createOrder']));
+    expect(plan.levels[1]).not.toContain('deleteUser');
+    expect(plan.levels[2]).toEqual(['deleteUser']);
+  });
 });
