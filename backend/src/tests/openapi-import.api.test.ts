@@ -18,6 +18,7 @@ jest.mock('../utils/prisma', () => ({
     workspaceMember: { findUnique: jest.fn() },
     openAPISpec: { findMany: jest.fn(), findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), delete: jest.fn() },
     endpoint: { create: jest.fn() },
+    environment: { count: jest.fn().mockResolvedValue(0), create: jest.fn() },
   },
 }));
 
@@ -144,6 +145,7 @@ describe('OpenAPI import and endpoint catalog API', () => {
     const responseText = await response.clone().text();
     if (response.status !== 201) throw new Error(responseText);
     expect(response.status).toBe(201);
+    expect(mockMethod('environment', 'create')).not.toHaveBeenCalled();
     const payload = await response.json() as { success: boolean; data: { specId: string; version: string; endpointCount: number; endpoints: Array<{ path: string; method: string; tags: string[] }> } };
     expect(payload.success).toBe(true);
     expect(payload.data.version).toBe('3.1.0');
