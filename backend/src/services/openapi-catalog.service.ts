@@ -220,20 +220,6 @@ export class OpenApiCatalogService {
       // (reports, run comparison, history). Every feature works on the most recent spec only.
       const previousSpec = await prisma.openAPISpec.findFirst({ where: { projectId }, orderBy: { createdAt: 'desc' }, select: { id: true } });
 
-      // Auto-create default environment if project has none
-      if (prisma.environment?.count && prisma.environment?.create) {
-        const envCount = await prisma.environment.count({ where: { projectId } });
-        if (envCount === 0) {
-          await prisma.environment.create({
-            data: {
-              name: 'Môi trường mặc định (Localhost:3000)',
-              projectId,
-              variables: { BASE_URL: 'http://localhost:3000' },
-            },
-          });
-        }
-      }
-
       const persisted = await prisma.$transaction(async (transaction) => {
         const spec = await transaction.openAPISpec.create({
           data: { projectId, version: imported.version, content, normalizedContent, contentHash },

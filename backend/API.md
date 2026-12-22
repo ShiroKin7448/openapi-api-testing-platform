@@ -69,10 +69,10 @@ Workspace roles: `OWNER`, `ADMIN`, `TESTER`, `DEVELOPER`, `VIEWER` (`Workspace m
 
 | Method / URL | Auth / Role | Request | Success | Errors |
 | --- | --- | --- | --- | --- |
-| `POST /projects/:projectId/environments` | Project writer | `{ "name": "staging", "variables": { "BASE_URL": "https://...", "API_TOKEN": "..." } }` | `201`; masked environment | `400`; `403`; `404` |
+| `POST /projects/:projectId/environments` | `OWNER` / `ADMIN` | `{ "name": "staging", "variables": { "BASE_URL": "https://...", "API_TOKEN": "..." } }` | `201`; masked environment | `400`; `403`; `404` |
 | `GET /projects/:projectId/environments` | Project member | — | `200`; masked environment list | `403`; `404` |
-| `PATCH /environments/:environmentId` | Project writer | `{ "name"?, "variables"? }` | `200`; masked environment | `400`; `403`; `404` `ENVIRONMENT_NOT_FOUND` |
-| `DELETE /environments/:environmentId` | Project writer | — | `204` | `403`; `404` |
+| `PATCH /environments/:environmentId` | `OWNER` / `ADMIN` | `{ "name"?, "variables"? }` | `200`; masked environment | `400`; `403`; `404` `ENVIRONMENT_NOT_FOUND` |
+| `DELETE /environments/:environmentId` | `OWNER` | — | `204` | `403`; `404` |
 
 ---
 
@@ -115,13 +115,13 @@ Accepts multipart `file` (`.json`, `.yaml`, `.yml`, max 5 MiB) or raw JSON/YAML 
 | --- | --- | --- | --- | --- |
 | `POST /projects/:projectId/test-runs` | `OWNER` / `ADMIN` / `TESTER` / `DEVELOPER` | `{ "environmentId"?: "<uuid>", "testCaseIds"?: ["<uuid>"] }` | `201`; `{ runId, status: "RUNNING", totalTests }` | `400`; `403`; `404`; `422` `MISSING_ENVIRONMENT`, `NO_ENABLED_TEST_CASES`, `EXECUTION_PLAN_CYCLE`; `503` queue error |
 | `GET /projects/:projectId/test-runs` | Project member | — | `200`; run list | `403`; `404` |
-| `GET /projects/:projectId/queue-status` | `OWNER` / `ADMIN` / `TESTER` | — | `200`; BullMQ active/waiting/completed/failed counts | `403`; `404` |
+| `GET /projects/:projectId/queue-status` | Project member | — | `200`; BullMQ active/waiting/completed/failed counts | `403`; `404` |
 | `GET /test-runs/:testRunId` | Project member | — | `200`; run summary, counts, progress & timings | `403`; `404` `TEST_RUN_NOT_FOUND` |
 | `GET /test-runs/:testRunId/results` | Project member | Query: `page`, `pageSize` (max 100), `status`, `endpointId`, `type` | `200`; `{ results, page, pageSize }` | `400`; `403`; `404` |
 | `GET /test-runs/:testRunId/graph` | Project member | — | `200`; live per-node pass/fail counts, levels & edges | `403`; `404` |
 | `GET /test-runs/:testRunId/progress` | Project member | — | `200`; `{ runId, status, total, completed, passed, failed, percentage, currentLevel, updatedAt }` | `403`; `404` |
 | `GET /test-runs/:testRunId/events` | Project member | Optional `Last-Event-ID` header | `200` `text/event-stream`; replayed & live run/job SSE events | `403`; `404` |
-| `POST /test-runs/:testRunId/cancel` | Project member | Empty body | `200`; run with `status: "CANCELLED"` (or terminal state) | `403`; `404` |
+| `POST /test-runs/:testRunId/cancel` | `OWNER` / `ADMIN` / `TESTER` | Empty body | `200`; run with `status: "CANCELLED"` (or terminal state) | `403`; `404` |
 | `GET /test-runs/:testRunId/export` | Project member | Query: `format=junit\|html\|postman\|json`, optional `inline=true\|false` | `200`; XML, HTML (print-ready), Postman v2.1 JSON, or report JSON | `400`; `403`; `404` |
 | `GET /projects/:projectId/test-runs/compare` | Project member | Query: `base=<uuid>`, `head=<uuid>`, optional `threshold` (1–500, default 20%) | `200`; regression (`Pass->Fail`), fixes (`Fail->Pass`), median/P95 perf diff | `400` `SAME_RUN`; `403`; `404` |
 
