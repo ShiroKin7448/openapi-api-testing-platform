@@ -1,13 +1,13 @@
 # Kết quả benchmark (Petstore 3.0 rút gọn)
 
-- Thời điểm chạy: 2026-12-19T14:23:30.302Z · Node v24.21.0
+- Thời điểm chạy: 2026-12-22T19:15:04.152Z · Node v24.21.0
 - Đặc tả: 13 endpoint, 18 cạnh phụ thuộc, 5 tầng Kahn
 
 ## 1. Thời gian tạo ca kiểm thử (đo thực, 10 lần)
 
 | Min | Median | P95 | Max |
 |---|---|---|---|
-| 27.59 ms | 32.97 ms | 43.02 ms | 43.02 ms |
+| 10.95 ms | 12.37 ms | 24.67 ms | 24.67 ms |
 
 parse + dereference + normalize + DAG + Kahn + generate all cases; database writes stubbed in memory (real inserts add I/O latency).
 
