@@ -20,8 +20,18 @@ import { apiLimiter } from './middlewares/rateLimit';
 import { AppError } from './utils/AppError';
 
 const app = express();
+app.disable('x-powered-by');
 // Behind nginx / a load balancer the client IP comes from X-Forwarded-For (needed for per-IP rate limits).
 if (process.env.TRUST_PROXY) app.set('trust proxy', /^\d+$/.test(process.env.TRUST_PROXY) ? Number(process.env.TRUST_PROXY) : process.env.TRUST_PROXY === 'true');
+
+// Baseline HTTP security headers
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
 
 // Middlewares
 app.use(requestCorrelation);

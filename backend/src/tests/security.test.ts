@@ -1,3 +1,6 @@
+import http from 'http';
+import { AddressInfo } from 'net';
+import app from '../app';
 import { CryptoService } from '../services/crypto.service';
 import { areResolvedAddressesSafe, isLoopbackIP, isRestrictedIP } from '../services/ssrf-guard.service';
 import { AppError } from '../utils/AppError';
@@ -96,6 +99,25 @@ describe('Security Infrastructure', () => {
       expect(areResolvedAddressesSafe(['::1'], true)).toBe(true);
       expect(areResolvedAddressesSafe(['127.0.0.1', '169.254.169.254'], true)).toBe(false);
       expect(areResolvedAddressesSafe(['10.0.0.5'], true)).toBe(false);
+    });
+  });
+
+  describe('HTTP Security Headers', () => {
+    it('disables X-Powered-By and sets baseline security response headers', async () => {
+      const server = http.createServer(app);
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      try {
+        const port = (server.address() as AddressInfo).port;
+        const response = await fetch(`http://127.0.0.1:${port}/health`);
+        expect(response.status).toBe(200);
+        expect(response.headers.get('x-powered-by')).toBeNull();
+        expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+        expect(response.headers.get('x-frame-options')).toBe('DENY');
+        expect(response.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+        expect(response.headers.get('permissions-policy')).toBe('camera=(), microphone=(), geolocation=()');
+      } finally {
+        await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+      }
     });
   });
 });
