@@ -2,8 +2,8 @@ import http from 'http';
 import { AddressInfo } from 'net';
 import app from '../app';
 import { CryptoService } from '../services/crypto.service';
-import { areResolvedAddressesSafe, isLoopbackIP, isRestrictedIP } from '../services/ssrf-guard.service';
-import { AppError } from '../utils/AppError';
+import { areResolvedAddressesSafe, assertSafeTargetHostname, isLoopbackIP, isRestrictedIP, normalizeHostname } from '../services/ssrf-guard.service';
+import { AppError, SSRFError } from '../utils/AppError';
 import crypto from 'crypto';
 
 describe('Security Infrastructure', () => {
@@ -99,6 +99,27 @@ describe('Security Infrastructure', () => {
       expect(areResolvedAddressesSafe(['::1'], true)).toBe(true);
       expect(areResolvedAddressesSafe(['127.0.0.1', '169.254.169.254'], true)).toBe(false);
       expect(areResolvedAddressesSafe(['10.0.0.5'], true)).toBe(false);
+    });
+
+    it('DEF-20: blocks direct IPv4/IPv6 literals (including bracketed IPv6) before socket connect', () => {
+      expect(normalizeHostname('[::1]')).toBe('::1');
+      expect(normalizeHostname('[::FFFF:169.254.169.254]')).toBe('::ffff:169.254.169.254');
+
+      expect(() => assertSafeTargetHostname('169.254.169.254', false)).toThrow(SSRFError);
+      expect(() => assertSafeTargetHostname('169.254.169.254', true)).toThrow(SSRFError);
+      expect(() => assertSafeTargetHostname('10.0.0.1', true)).toThrow(SSRFError);
+      expect(() => assertSafeTargetHostname('192.168.1.10', true)).toThrow(SSRFError);
+      expect(() => assertSafeTargetHostname('172.16.0.5', true)).toThrow(SSRFError);
+      expect(() => assertSafeTargetHostname('127.0.0.1', false)).toThrow(SSRFError);
+      expect(() => assertSafeTargetHostname('[::1]', false)).toThrow(SSRFError);
+      expect(() => assertSafeTargetHostname('[::ffff:169.254.169.254]', true)).toThrow(SSRFError);
+      expect(() => assertSafeTargetHostname('[::ffff:127.0.0.1]', false)).toThrow(SSRFError);
+
+      expect(() => assertSafeTargetHostname('127.0.0.1', true)).not.toThrow();
+      expect(() => assertSafeTargetHostname('[::1]', true)).not.toThrow();
+      expect(() => assertSafeTargetHostname('[::ffff:127.0.0.1]', true)).not.toThrow();
+      expect(() => assertSafeTargetHostname('8.8.8.8', false)).not.toThrow();
+      expect(() => assertSafeTargetHostname('api.example.com', false)).not.toThrow();
     });
   });
 

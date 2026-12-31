@@ -1,6 +1,7 @@
 import { WorkerService } from '../services/worker.service';
 import { ResultCollectorService } from '../services/result-collector.service';
 import { ssrfHttpAgent, ssrfLoopbackHttpAgent } from '../services/ssrf-guard.service';
+import { SSRFError } from '../utils/AppError';
 import prisma from '../utils/prisma';
 import axios, { AxiosError } from 'axios';
 import { Job } from 'bullmq';
@@ -162,6 +163,37 @@ describe('WorkerService - Strict Retry Policy', () => {
       expect(axios).toHaveBeenLastCalledWith(expect.objectContaining({ httpAgent: ssrfHttpAgent }));
 
       process.env.ALLOW_LOOPBACK_TARGETS = 'true';
+      await worker.processJob(createMockJob());
+      expect(axios).toHaveBeenLastCalledWith(expect.objectContaining({ httpAgent: ssrfLoopbackHttpAgent }));
+    } finally {
+      if (prevAllow === undefined) delete process.env.ALLOW_LOOPBACK_TARGETS; else process.env.ALLOW_LOOPBACK_TARGETS = prevAllow;
+      if (prevE2e === undefined) delete process.env.E2E_ALLOW_LOOPBACK_TARGETS; else process.env.E2E_ALLOW_LOOPBACK_TARGETS = prevE2e;
+    }
+  });
+
+  it('DEF-20: rejects direct private, metadata, and disallowed loopback IP literals before calling axios', async () => {
+    const prevAllow = process.env.ALLOW_LOOPBACK_TARGETS;
+    const prevE2e = process.env.E2E_ALLOW_LOOPBACK_TARGETS;
+    try {
+      process.env.ALLOW_LOOPBACK_TARGETS = 'true';
+      delete process.env.E2E_ALLOW_LOOPBACK_TARGETS;
+      for (const baseUrl of ['http://169.254.169.254', 'http://10.0.0.1:8080', 'http://[::ffff:169.254.169.254]']) {
+        (prisma.testRun.findUnique as jest.Mock).mockResolvedValueOnce({ status: 'RUNNING', environmentId: 'env-1', environment: { variables: { BASE_URL: baseUrl } } });
+        await expect(worker.processJob(createMockJob())).rejects.toThrow(SSRFError);
+      }
+
+      process.env.ALLOW_LOOPBACK_TARGETS = 'false';
+      for (const baseUrl of ['http://127.0.0.1:8080', 'http://[::1]:8080']) {
+        (prisma.testRun.findUnique as jest.Mock).mockResolvedValueOnce({ status: 'RUNNING', environmentId: 'env-1', environment: { variables: { BASE_URL: baseUrl } } });
+        await expect(worker.processJob(createMockJob())).rejects.toThrow(SSRFError);
+      }
+
+      expect(axios).not.toHaveBeenCalled();
+
+      // Still permits loopback IP literals when explicitly enabled
+      process.env.ALLOW_LOOPBACK_TARGETS = 'true';
+      (prisma.testRun.findUnique as jest.Mock).mockResolvedValueOnce({ status: 'RUNNING', environmentId: 'env-1', environment: { variables: { BASE_URL: 'http://[::ffff:127.0.0.1]:8080' } } });
+      (axios as unknown as jest.Mock).mockResolvedValueOnce({ status: 200, data: {}, headers: {} });
       await worker.processJob(createMockJob());
       expect(axios).toHaveBeenLastCalledWith(expect.objectContaining({ httpAgent: ssrfLoopbackHttpAgent }));
     } finally {

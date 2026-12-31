@@ -89,6 +89,20 @@ export function areResolvedAddressesSafe(addresses: string[], allowLoopback = fa
   return addresses.length > 0 && addresses.every((address) => !isRestrictedIP(address) || (allowLoopback && isLoopbackIP(address)));
 }
 
+/** Strips surrounding brackets from URL IPv6 literals (e.g. "[::1]" -> "::1"). */
+export function normalizeHostname(hostname: string): string {
+  const trimmed = hostname.trim().toLowerCase();
+  return trimmed.startsWith('[') && trimmed.endsWith(']') ? trimmed.slice(1, -1) : trimmed;
+}
+
+/** Rejects restricted direct IPv4/IPv6 literals before connecting (Node skips dns.lookup for raw IPs). */
+export function assertSafeTargetHostname(hostname: string, allowLoopback = false): void {
+  const normalized = normalizeHostname(hostname);
+  if (isIP(normalized) !== 0 && !areResolvedAddressesSafe([normalized], allowLoopback)) {
+    throw new SSRFError('SSRF blocked a direct request to a restricted IP address.');
+  }
+}
+
 /**
  * Creates a DNS Lookup override preventing TOCTOU DNS rebinding to restricted/private/metadata CIDRs.
  */

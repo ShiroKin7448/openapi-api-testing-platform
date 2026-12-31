@@ -2,7 +2,7 @@ import { Worker, Job } from 'bullmq';
 import Redis from 'ioredis';
 import axios, { AxiosError } from 'axios';
 import { NormalizedEndpoint, NormalizedResponse, TestExecutionJob } from '@shared/types';
-import { ssrfHttpAgent, ssrfHttpsAgent, ssrfLoopbackHttpAgent, ssrfLoopbackHttpsAgent } from './ssrf-guard.service';
+import { assertSafeTargetHostname, isLoopbackIP, normalizeHostname, ssrfHttpAgent, ssrfHttpsAgent, ssrfLoopbackHttpAgent, ssrfLoopbackHttpsAgent } from './ssrf-guard.service';
 import { cryptoService } from './crypto.service';
 import { ExecutedResponse, IterationOutcome, ResultCollectorService } from './result-collector.service';
 import { parseAssertions } from './assertion.service';
@@ -177,7 +177,10 @@ export class WorkerService {
     }
 
     const loopbackAllowed = isLoopbackTargetAllowed();
-    const targetIsLoopback = loopbackAllowed && ['localhost', '127.0.0.1', '::1'].includes(requestUrl.hostname.toLowerCase());
+    const normalizedHost = normalizeHostname(requestUrl.hostname);
+    // Node skips agent DNS lookup for raw IP literals, so validate them explicitly before connecting.
+    assertSafeTargetHostname(normalizedHost, loopbackAllowed);
+    const targetIsLoopback = loopbackAllowed && (normalizedHost === 'localhost' || isLoopbackIP(normalizedHost));
     const parsedTimeout = Number(process.env.WORKER_REQUEST_TIMEOUT_MS ?? 5000);
     const timeout = Number.isInteger(parsedTimeout) && parsedTimeout > 0 ? parsedTimeout : 5000;
 
