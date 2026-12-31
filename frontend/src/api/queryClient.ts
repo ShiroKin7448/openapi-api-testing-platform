@@ -1,18 +1,39 @@
 import { QueryClient, QueryCache, MutationCache } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { apiErrorMessage } from './errors';
+import { apiErrorCode, apiErrorMessage } from './errors';
+
+const NON_RETRYABLE_STATUSES = new Set([400, 401, 403, 404, 422, 429]);
+
+function getHttpStatus(error: unknown): number | undefined {
+  if (typeof error !== 'object' || error === null || !('response' in error)) return undefined;
+  const response = error.response;
+  if (typeof response !== 'object' || response === null || !('status' in response)) return undefined;
+  return typeof response.status === 'number' ? response.status : undefined;
+}
+
+export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
+  const status = getHttpStatus(error);
+  if (status !== undefined && NON_RETRYABLE_STATUSES.has(status)) return false;
+  return failureCount < 2;
+}
+
+export function showErrorToast(error: unknown, fallback: string): void {
+  const code = apiErrorCode(error) ?? getHttpStatus(error)?.toString();
+  const message = apiErrorMessage(error, fallback);
+  toast.error(message, code ? { id: `api-error-${code}` } : undefined);
+}
 
 export const queryClient = new QueryClient({
   queryCache: new QueryCache({
     onError: (error, query) => {
       if (query.meta?.disableGlobalError) return;
-      toast.error(apiErrorMessage(error, 'Đã xảy ra lỗi khi tải dữ liệu.'));
+      showErrorToast(error, 'Đã xảy ra lỗi khi tải dữ liệu.');
     },
   }),
   mutationCache: new MutationCache({
     onError: (error, _variables, _context, mutation) => {
       if (mutation.meta?.disableGlobalError) return;
-      toast.error(apiErrorMessage(error, 'Thao tác không thành công.'));
+      showErrorToast(error, 'Thao tác không thành công.');
     },
     onSuccess: (_data, _variables, _context, mutation) => {
       if (mutation.meta?.successMessage) {
@@ -24,12 +45,7 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: 30_000,
       gcTime: 5 * 60_000,
-      retry: (failureCount, error) => {
-        const status = 'response' in error && typeof error.response === 'object' && error.response !== null && 'status' in error.response
-          ? error.response.status
-          : undefined;
-        return status !== 401 && status !== 403 && failureCount < 2;
-      },
+      retry: shouldRetryQuery,
       refetchOnWindowFocus: true,
     },
     mutations: { retry: 0 },

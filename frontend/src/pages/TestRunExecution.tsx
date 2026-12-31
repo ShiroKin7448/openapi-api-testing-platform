@@ -206,24 +206,50 @@ export default function TestRunExecution() {
 
   useEffect(() => {
     if (!runId) return undefined;
-    return testrunsApi.subscribe(
+    const SSE_REFRESH_INTERVAL_MS = 600;
+    let disposed = false;
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const refreshRunState = () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.run(runId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.runProgress(runId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.runGraph(runId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.runResults(runId) });
+    };
+    const scheduleRefresh = () => {
+      if (disposed || refreshTimer) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        if (!disposed) refreshRunState();
+      }, SSE_REFRESH_INTERVAL_MS);
+    };
+
+    const unsubscribe = testrunsApi.subscribe(
       runId,
       (event) => {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.run(runId) });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.runProgress(runId) });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.runGraph(runId) });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.runResults(runId) });
         if (event.name === 'run.completed' || event.name === 'run.failed') {
+          if (refreshTimer) {
+            clearTimeout(refreshTimer);
+            refreshTimer = null;
+          }
+          refreshRunState();
           void queryClient.invalidateQueries({ queryKey: ['test-runs', runId, 'analytics'] });
-          void queryClient.invalidateQueries({ queryKey: ['projects'] });
           if (projectId) {
             void queryClient.invalidateQueries({ queryKey: queryKeys.projectRuns(projectId) });
             void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'analytics'] });
           }
+          return;
         }
+        // Coalesce bursts of job.waiting/active/progress/completed events to avoid 429 storms.
+        scheduleRefresh();
       },
       setSseConnected
     );
+
+    return () => {
+      disposed = true;
+      if (refreshTimer) clearTimeout(refreshTimer);
+      unsubscribe();
+    };
   }, [runId, projectId, queryClient]);
 
   const run = useQuery({

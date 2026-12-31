@@ -14,6 +14,8 @@ import NotificationChannels from '@/components/NotificationChannels';
 import TestCaseTable from '@/components/TestCaseTable';
 import RunCompare from '@/pages/RunCompare';
 import { reportsApi } from '@/api/reports.api';
+import { shouldRetryQuery, showErrorToast } from '@/api/queryClient';
+import toast from 'react-hot-toast';
 import { openapiApi } from '@/api/openapi.api';
 import { notificationsApi } from '@/api/notifications.api';
 import { testcasesApi } from '@/api/testcases.api';
@@ -421,5 +423,35 @@ describe('RunCompare baseline selection', () => {
     });
     expect(await screen.findByText(/1 ca đang thất bại ở lượt B/i)).toBeInTheDocument();
     expect(screen.getByText('Valid order')).toBeInTheDocument();
+  });
+});
+
+describe('queryClient rate-limit protection', () => {
+  it('does not retry 429 or non-retryable 4xx statuses, and caps transient retries at 2', () => {
+    const makeErr = (status: number) => ({ isAxiosError: true, response: { status } });
+    for (const status of [400, 401, 403, 404, 422, 429]) {
+      expect(shouldRetryQuery(0, makeErr(status))).toBe(false);
+    }
+    expect(shouldRetryQuery(0, makeErr(503))).toBe(true);
+    expect(shouldRetryQuery(1, makeErr(503))).toBe(true);
+    expect(shouldRetryQuery(2, makeErr(503))).toBe(false);
+    expect(shouldRetryQuery(0, new Error('Network error'))).toBe(true);
+  });
+
+  it('deduplicates error toasts using error code id', () => {
+    const toastSpy = vi.spyOn(toast, 'error').mockReturnValue('toast-id');
+    const rateErr = {
+      isAxiosError: true,
+      response: {
+        status: 429,
+        data: { error: { code: 'TOO_MANY_REQUESTS', message: 'Quá nhiều yêu cầu. Vui lòng chậm lại.' } },
+      },
+    };
+    showErrorToast(rateErr, 'Fallback');
+    showErrorToast(rateErr, 'Fallback');
+    expect(toastSpy).toHaveBeenCalledTimes(2);
+    expect(toastSpy).toHaveBeenNthCalledWith(1, 'Quá nhiều yêu cầu. Vui lòng chậm lại.', { id: 'api-error-TOO_MANY_REQUESTS' });
+    expect(toastSpy).toHaveBeenNthCalledWith(2, 'Quá nhiều yêu cầu. Vui lòng chậm lại.', { id: 'api-error-TOO_MANY_REQUESTS' });
+    toastSpy.mockRestore();
   });
 });
