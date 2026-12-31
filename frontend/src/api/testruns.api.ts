@@ -75,10 +75,19 @@ export const testrunsApi = {
     const terminalEvents = new Set<TestRunEventName>(['run.completed', 'run.failed']);
     let lastEventId = '';
     let terminal = false;
-    const pause = (milliseconds: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, milliseconds));
+    const pause = (milliseconds: number): Promise<void> => new Promise((resolve) => {
+      if (controller.signal.aborted) { resolve(); return; }
+      const timer = setTimeout(() => {
+        controller.signal.removeEventListener('abort', onAbort);
+        resolve();
+      }, milliseconds);
+      const onAbort = () => { clearTimeout(timer); resolve(); };
+      controller.signal.addEventListener('abort', onAbort, { once: true });
+    });
     const connect = async (): Promise<void> => {
       let delay = 1000;
       while (!controller.signal.aborted && !terminal) {
+        let retryOverrideMs: number | null = null;
         try {
           const token = useAuthStore.getState().token;
           const response = await fetch(`/api/test-runs/${encodeURIComponent(runId)}/events`, {
@@ -88,6 +97,13 @@ export const testrunsApi = {
           if (response.status === 401 || response.status === 403) {
             onConnectionChange(false);
             return;
+          }
+          if (response.status === 429) {
+            const retryAfter = Number(response.headers.get('Retry-After'));
+            retryOverrideMs = Number.isFinite(retryAfter) && retryAfter > 0
+              ? Math.min(Math.max(retryAfter, 5), 120) * 1000
+              : 30_000;
+            throw new Error('SSE rate limited (429)');
           }
           if (!response.ok || !response.body) throw new Error(`SSE connection returned ${response.status}`);
           onConnectionChange(true);
@@ -125,8 +141,8 @@ export const testrunsApi = {
           if (controller.signal.aborted) return;
         }
         if (!controller.signal.aborted && !terminal) {
-          await pause(delay);
-          delay = Math.min(delay * 2, 10000);
+          await pause(retryOverrideMs ?? delay);
+          delay = retryOverrideMs ? delay : Math.min(delay * 2, 10000);
         }
       }
     };
